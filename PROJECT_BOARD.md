@@ -8,7 +8,7 @@ Cycle 12 (2022–2023) is in, the history is purged, and the harmonized extracts
 
 Open:
 
-- Task 22: Read the NSFG through pdt-nsfg — in progress. All 17 readers switched and verified (2026-11-30); the data path, missing-code handling and a new data release remain. Fixed `caseid` and men's `mar1diss` in cycle 12; `caseid` in 1982–1995 is still to add.
+- Task 22: Read the NSFG through pdt-nsfg — in progress. All 17 readers switched, missing codes taken from pdt-nsfg, docs updated (2026-11-30). Remaining: `caseid` for 1982–1995, a pdt-nsfg data release and the fetch from it, re-executing the notebooks and a new extracts release. Asked of pdt-nsfg: a harmonized case ID, and fixes for codes labelled missing but typed valid.
 - Task 18: Age at marriage is interval-censored from cycle 10 — reframed; `nsfg/intervals.py` written, estimator choice open.
 - Task 16: Weighted analysis instead of bootstrap resampling, where the CIs allow it — not started.
 - Task 17: Clean up `stop` cells and dead code so every notebook executes end to end — not started. `fertility` has 3 known errors.
@@ -1224,7 +1224,7 @@ Found while scoping: `caseid` is null for every row in cycles 3–5 and 12, for 
 - [ ] pdt-nsfg should harmonize the case ID (Allen, 2026-11-30): NCHS spells it `CASEID` in every release but 2022–2023, which has `CaseID`. Keep each release's spelling in the records and give the variable one name across releases. Work for pdt-nsfg, not here; until then `read_pdt` finds `CaseID` because pdt's lookup ignores case
 - [x] How this repo gets pdt-nsfg's data: a pdt-nsfg data release, fetched by `download_nsfg.py` (Allen, 2026-11-30). Waits on pdt-nsfg publishing one
 - [ ] Re-execute the notebooks, publish a new data release, and update `download_nsfg.py --extracts` with its sums
-- [ ] Update CLAUDE.md and README for the new data path
+- [x] Update CLAUDE.md, README and the Makefile for the new data path (2026-11-30). The README describes the sibling checkout for now; it changes again when pdt-nsfg has a release
 - [x] `validate_sex_ratio` moved to `notebooks/archive/` (2026-11-30). It was not broken, as first noted here: it defines its own `read_stata` and readers. But all it runs is a tabulation of `babysex` in the 2015–2017 pregnancy file, which pdt-nsfg does not have (its pregnancy files are 2017–2019 and 2022–2023); the rest is a stale copy of the readers, defined and never called
 
 ### Result of the switch (2026-11-30)

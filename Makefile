@@ -9,7 +9,7 @@ help:
 	@echo "make env         create the environment (mamba)"
 	@echo "make env-update  update it from environment.yml"
 	@echo "make install     install the nsfg package in editable mode"
-	@echo "make data        rebuild the harmonized data from data/raw"
+	@echo "make data        rebuild the harmonized data from pdt-nsfg"
 	@echo "make notebooks   .md -> .ipynb"
 	@echo "make markdown    .ipynb -> .md (after editing in Jupyter)"
 	@echo "make execute     run every notebook in place"
@@ -17,7 +17,7 @@ help:
 	@echo "make estimates   bootstrap the cohort marriage curves"
 	@echo "make figures     plot them"
 	@echo "make site        build the blog posts in jb/"
-	@echo "make validate    check the readers against data/raw"
+	@echo "make validate    check the readers against pdt-nsfg's data"
 	@echo "make lint / format / tests / clean"
 
 ## mamba, not conda -- the conda solver takes minutes on this environment
@@ -56,7 +56,7 @@ execute: notebooks
 	    || echo "FAILED TO RUN"; \
 	done
 
-## clean_nsfg is the hub: it reads data/raw and writes data/interim
+## clean_nsfg is the hub: it reads pdt-nsfg (nsfg.paths.PDT_NSFG) and writes data/interim
 data:
 	jupytext --to ipynb --update -o $(NB_DIR)/clean_nsfg.ipynb $(NB_DIR)/clean_nsfg.md
 	jupyter nbconvert --execute --inplace $(NB_DIR)/clean_nsfg.ipynb
@@ -90,7 +90,7 @@ tests:
 	pytest -q
 
 ## Per-cycle counts, reconstructed-age feasibility, cross-cycle continuity.
-## Needs data/raw.
+## Needs pdt-nsfg's data.
 validate:
 	python -m nsfg.validate
 
