@@ -15,9 +15,10 @@ dependencies = [
     "seaborn",
     "statsmodels",
     "lifelines",
-    "pyreadstat",
     "pyarrow",
     "empiricaldist",
+    # reads pdt-nsfg's common-format files (Task 22); pinned to a tag
+    "publicdatatoolkit[data] @ git+https://github.com/AllenDowney/PublicDataToolkit@v0.2.9",
 ]
 
 [project.optional-dependencies]

@@ -5,16 +5,13 @@ Copyright 2014 Allen B. Downey
 License: GNU GPLv3 http://www.gnu.org/licenses/gpl.html
 """
 
-import re
 import numpy as np
 import pandas as pd
 
 import matplotlib.pyplot as plt
 
 
-import pyreadstat
-
-from nsfg.paths import raw
+from nsfg.paths import PDT_NSFG
 
 
 def value_counts(series, **options):
@@ -28,99 +25,34 @@ def value_counts(series, **options):
     return series.value_counts(**options).sort_index()
 
 
-class FixedWidthVariables:
-    """Represents a set of variables in a fixed width file."""
+def read_pdt(release, table, usecols):
+    """Reads NSFG variables from pdt-nsfg's common-format files.
 
-    def __init__(self, variables, index_base=0):
-        """Initializes.
+    Each value is as NCHS's file has it, missing-value codes included
+    (pdt's original=True), so the readers' own recodes apply unchanged. A
+    blank in the file, which pdt gives as ".", becomes NaN, and each column
+    gets the dtype pd.read_fwf would infer: int64 when every value is a
+    whole number, float64 otherwise.
 
-        variables: DataFrame
-        index_base: are the indices 0 or 1 based?
+    release: pdt-nsfg release id, like "2017-2019"
+    table: "female" or "male"
+    usecols: variable names, in any case, or {our name: NCHS name} where
+        this repo uses names of its own (1982-1995)
 
-        Attributes:
-        colspecs: list of (start, end) index tuples
-        names: list of string variable names
-        """
-        self.variables = variables
-
-        # note: by default, subtract 1 from colspecs
-        self.colspecs = variables[["start", "end"]] - index_base
-
-        # convert colspecs to a list of pair of int
-        self.colspecs = self.colspecs.astype(int).values.tolist()
-        self.names = variables["name"]
-
-    def read_fixed_width(self, filename, **options):
-        """Reads a fixed width ASCII file.
-
-        filename: string filename
-
-        returns: DataFrame
-        """
-        df = pd.read_fwf(filename, colspecs=self.colspecs, names=self.names, **options)
-        return df
-
-
-def read_stata_dct(dct_file, **options):
-    """Reads a Stata dictionary file.
-
-    dct_file: string filename
-    options: dict of options passed to open()
-
-    returns: FixedWidthVariables object
+    returns: DataFrame with lowercase column names, in the order of usecols
     """
-    type_map = {
-        "byte": int,
-        "int": int,
-        "long": int,
-        "float": float,
-        "double": float,
-        "numeric": float,
-    }
+    from pdt.extract import extract
 
-    # NSFG dictionary files are latin-1; without this the encoding falls back
-    # to the locale default, which differs between machines
-    options.setdefault("encoding", "iso-8859-1")
-
-    var_info = []
-    with open(dct_file, **options) as f:
-        for line in f:
-            match = re.search(r"_column\(([^)]*)\)", line)
-            if not match:
-                continue
-            start = int(match.group(1))
-            t = line.split()
-            vtype, name, fstring = t[1:4]
-            name = name.lower()
-            if vtype.startswith("str"):
-                vtype = str
-            else:
-                vtype = type_map[vtype]
-            long_desc = " ".join(t[4:]).strip('"')
-            var_info.append((start, vtype, name, fstring, long_desc))
-
-    columns = ["start", "type", "name", "fstring", "desc"]
-    variables = pd.DataFrame(var_info, columns=columns)
-
-    # fill in the end column by shifting the start column
-    variables["end"] = variables.start.shift(-1)
-    variables.loc[len(variables) - 1, "end"] = 0
-
-    dct = FixedWidthVariables(variables, index_base=1)
-    return dct
-
-
-def read_resp(dct_file, dat_file, **options):
-    """Reads the NSFG respondent data.
-
-    dct_file: string file name
-    dat_file: string file name
-
-    returns: DataFrame
-    """
-    dct = read_stata_dct(dct_file, encoding="iso-8859-1")
-    df = dct.read_fixed_width(dat_file, compression="gzip", **options)
-    return df
+    names = dict(usecols) if isinstance(usecols, dict) else {c: c for c in usecols}
+    frame = extract(PDT_NSFG, release, list(names.values()), table=table, original=True).frame
+    frame.columns = [str(c).lower() for c in names]
+    for col in frame.columns:
+        cells = frame[col].astype(object)
+        values = pd.to_numeric(cells.where(cells != ".")).astype(float)
+        if values.notna().all() and (values % 1 == 0).all():
+            values = values.astype(np.int64)
+        frame[col] = values
+    return frame
 
 
 def underride(d, **options):
@@ -257,60 +189,29 @@ def read_fem_resp_1982():
 
     returns: DataFrame
     """
-    dat_file = raw("1982NSFGData.dat.gz")
-    names = [
-        "finalwgt",
-        "ageint",
-        "mar2p",
-        "cmmarrhx",
-        "fmarital",
-        "cmintvw",
-        "cmbirth",
-        "marend01",
-        "cmdivorcx",
-        "cmstphsbx",
-        "fmarno",
-        "rmarital",
-        "parity",
-        # "nchildhh",  # Number of respondent's children (18 or younger) living in household
-        "intent",  # Intentions for additional births
-        "addexp",  # Central number of additional births expected
-        "agebaby1",  # Age at first live birth
-        "strloper",  # Type of sterilization operation
-        "wantkid2",  # Want another kid
-        "educat",  # Years of education
-    ]
-
-    colspecs = [
-        (976 - 1, 982),
-        (1001 - 1, 1002),
-        (1268 - 1, 1271),
-        (1037 - 1, 1040),
-        (1041 - 1, 1041),
-        (841 - 1, 844),
-        (12 - 1, 15),
-        (606 - 1, 606),
-        (619 - 1, 622),
-        (625 - 1, 628),
-        (1142 - 1, 1143),
-        (1006 - 1, 1006),
-        (1034 - 1, 1035),  # parity
-        (1036 - 1, 1036),  # intent
-        (1211 - 1, 1213),  # addexp
-        (1451 - 1, 1454),  # agebaby1
-        (1156 - 1, 1156),  # strloper
-        (1152 - 1, 1152),  # wantkid2
-        (1010 - 1, 1011),  # educat
-    ]
-
-    df = pd.read_fwf(
-        dat_file,
-        colspecs=colspecs,
-        names=names,
-        header=None,
-        nrows=7969,
-        compression="gzip",
-    )
+    # our name: NCHS's name in its SAS setup program
+    columns = {
+        "finalwgt": "FINALWT",
+        "ageint": "AGE",
+        "mar2p": "MAR2P",
+        "cmmarrhx": "FMAR1MO",
+        "fmarital": "FMARITAL",
+        "cmintvw": "R7_CM",
+        "cmbirth": "CMBIRTH",
+        "marend01": "F18_1",
+        "cmdivorcx": "F21_1CM",
+        "cmstphsbx": "F22_1CM",
+        "fmarno": "FMARNO",
+        "rmarital": "MARITAL",
+        "parity": "PARITY",
+        "intent": "INTENT",  # Intentions for additional births
+        "addexp": "ADDEXP",  # Central number of additional births expected
+        "agebaby1": "AGEBABY1",  # Age at first live birth
+        "strloper": "STRLOPER",  # Type of sterilization operation
+        "wantkid2": "WANTKID2",  # Want another kid
+        "educat": "EDUCAT",  # Years of education
+    }
+    df = read_pdt("1982", "female", columns)
 
     df["agebaby1"] = df["agebaby1"].replace([9999], np.nan) / 100.0
     df["cmintvw"] = df["cmintvw"].replace([9797, 9898, 9999], np.nan)
@@ -367,55 +268,29 @@ def read_fem_resp_1988():
     Read as if were a standard ascii file
     returns: DataFrame
     """
-    filename = raw("1988FemRespDataLines.dat.gz")
-    names = [
-        "finalwgt",
-        "ageint",
-        "currentcm",
-        "firstcm",
-        "cmintvw",
-        "cmbirth",
-        "marend01",
-        "cmdivorcx",
-        "cmstphsbx",
-        "fmarno",
-        "rmarital",
-        "parity",
-        # "nchildhh",  # Number of respondent's children (18 or younger) living in household
-        "intent",  # Intentions for additional births
-        "addexp",  # Central number of additional births expected
-        "agebaby1",  # Age at first live birth
-        "strloper",  # Type of sterilization operation
-        "wantkid2",  # Want another kid
-        "educat",  # Years of education
-        "fmarital",  # Formal marital status
-    ]
-
-    colspecs = [
-        (2568 - 1, 2574),
-        (36 - 1, 37),
-        (1521 - 1, 1525),
-        (1538 - 1, 1542),
-        (12 - 1, 16),
-        (26 - 1, 30),
-        (1554 - 1, 1554),
-        (1565 - 1, 1569),
-        (1570 - 1, 1574),
-        (2441 - 1, 2442),
-        (2160 - 1, 2160),
-        (2254 - 1, 2255),  # parity
-        (2334 - 1, 2334),  # intent
-        (2331 - 1, 2333),  # addexp
-        (2237 - 1, 2240),  # agebaby1
-        (2316 - 1, 2316),  # strloper
-        (2310 - 1, 2310),  # wantkid2
-        (2169 - 1, 2170),  # educat
-        (2488 - 1, 2488),  # fmarital
-    ]
-
-    df = pd.read_fwf(
-        filename, colspecs=colspecs, names=names, header=None, compression="gzip"
-    )
+    # our name: NCHS's name in its SAS setup program
+    columns = {
+        "finalwgt": "W5",
+        "ageint": "A_5",
+        "currentcm": "F15MO",
+        "firstcm": "F19M1MO",
+        "cmintvw": "QDICMO",
+        "cmbirth": "A_3",
+        "marend01": "F23M1",
+        "cmdivorcx": "F26M1MO",
+        "cmstphsbx": "F27M1MO",
+        "fmarno": "FMARNO",
+        "rmarital": "RMARITAL",
+        "parity": "PARITY",
+        "intent": "INTENT",  # Intentions for additional births
+        "addexp": "ADDEXP",  # Central number of additional births expected
+        "agebaby1": "AGEBABY1",  # Age at first live birth
+        "strloper": "STRLOPER",  # Type of sterilization operation
+        "wantkid2": "WANTKID2",  # Want another kid
+        "educat": "EDUCAT",  # Years of education
+        "fmarital": "FMARITAL",  # Formal marital status
+    }
+    df = read_pdt("1988", "female", columns)
 
     # CM values above 90000 indicate month unknown
     df.loc[df.cmintvw > 90000, "cmintvw"] -= 90000
@@ -472,55 +347,30 @@ def read_fem_resp_1995():
 
     returns: DataFrame
     """
-    dat_file = raw("1995FemRespData.dat.gz")
-    names = [
-        "cmintvw",
-        "timesmar",
-        "cmmarrhx",
-        "cmbirth",
-        "finalwgt",
-        "marend01",
-        "cmdivorcx",
-        "cmstphsbx",
-        "marstat",
-        "fmarno",
-        "rmarital",
-        "parity",
-        # "nchildhh",  # Number of respondent's children (18 or younger) living in household
-        "intent",  # Intentions for additional births
-        "addexp",  # Central number of additional births expected
-        "agebaby1",  # Age at first live birth
-        "strlopev",  # Ever had a sterilization operation
-        # "rwant",  # It looks like no version of rwant was asked in this cycle
-        "hieduc",  # Highest level of education
-        "fmarital",
-        "hidegree",  # Highest degree obtained
-    ]
-
-    # get colspecs from 1995FemRespSetup.sas
-    colspecs = [
-        (12360 - 1, 12363),
-        (4637 - 1, 4638),
-        (11759 - 1, 11762),
-        (14 - 1, 16),
-        (12350 - 1, 12359),
-        (11799 - 1, 11799),
-        (4718 - 1, 4721),
-        (4722 - 1, 4725),
-        (17 - 1, 17),
-        (11758 - 1, 11758),
-        (11757 - 1, 11757),
-        (11290 - 1, 11291),  # parity
-        (12244 - 1, 12244),  # intent
-        (12245 - 1, 12247),  # addexp
-        (11296 - 1, 11299),  # agebaby1
-        (8947 - 1, 8947),  # strlopev
-        (10892 - 1, 10893),  # hieduc
-        (10886 - 1, 10886),  # fmarital
-        (10891 - 1, 10891),  # hidegree
-    ]
-
-    df = pd.read_fwf(dat_file, compression="gzip", colspecs=colspecs, names=names)
+    # our name: NCHS's name in its SAS setup program
+    columns = {
+        "cmintvw": "A_DOI",
+        "timesmar": "TIMESMAR",
+        "cmmarrhx": "MARDAT01",
+        "cmbirth": "BDAYCENM",
+        "finalwgt": "POST_WT",
+        "marend01": "MAREND01",
+        "cmdivorcx": "DIVDATH1",
+        "cmstphsbx": "WNSTPH1",
+        "marstat": "MARSTAT",
+        "fmarno": "FMARNO",
+        "rmarital": "RMARITAL",
+        "parity": "PARITY",
+        "intent": "INTENT",  # Intentions for additional births
+        "addexp": "ADDEXP",  # Central number of additional births expected
+        "agebaby1": "AGEBABY1",  # Age at first live birth
+        "strlopev": "STEROPEV",  # Ever had a sterilization operation
+        # no version of rwant was asked in this cycle
+        "hieduc": "HIEDUC",  # Highest level of education
+        "fmarital": "FMARITAL",
+        "hidegree": "HIDEGREE",  # Highest degree obtained
+    }
+    df = read_pdt("1995", "female", columns)
 
     invalid = [9997, 9998, 9999]
     df["agebaby1"] = df["agebaby1"].replace(invalid, np.nan) / 100.0
@@ -591,7 +441,7 @@ def read_fem_resp_2002():
         "degrees",  # Highest degree obtained
     ]
 
-    df = read_resp(raw("2002FemResp.dct"), raw("2002FemResp.dat.gz"), usecols=usecols)
+    df = read_pdt("2002", "female", usecols)
 
     invalid = [9997, 9998, 9999]
     df["agebaby1"] = df["agebaby1"].replace(invalid, np.nan) / 100.0
@@ -656,11 +506,7 @@ def read_fem_resp_2010():
         "degrees",  # Highest degree obtained
     ]
 
-    df = read_resp(
-        raw("2006_2010_FemRespSetup.dct"),
-        raw("2006_2010_FemResp.dat.gz"),
-        usecols=usecols,
-    )
+    df = read_pdt("2006-2010", "female", usecols)
 
     invalid = [9997, 9998, 9999]
     df["agebaby1"] = df["agebaby1"].replace(invalid, np.nan) / 100.0
@@ -728,11 +574,7 @@ def read_fem_resp_2013():
         "hieduc",  # Highest level of education
     ]
 
-    df = read_resp(
-        raw("2011_2013_FemRespSetup.dct"),
-        raw("2011_2013_FemRespData.dat.gz"),
-        usecols=usecols,
-    )
+    df = read_pdt("2011-2013", "female", usecols)
 
     invalid = [9997, 9998, 9999]
     df["agebaby1"] = df["agebaby1"].replace(invalid, np.nan) / 100.0
@@ -795,11 +637,7 @@ def read_fem_resp_2015():
         "hieduc",  # Highest level of education
     ]
 
-    df = read_resp(
-        raw("2013_2015_FemRespSetup.dct"),
-        raw("2013_2015_FemRespData.dat.gz"),
-        usecols=usecols,
-    )
+    df = read_pdt("2013-2015", "female", usecols)
 
     invalid = [9997, 9998, 9999]
     df["agebaby1"] = df["agebaby1"].replace(invalid, np.nan) / 100.0
@@ -860,11 +698,7 @@ def read_fem_resp_2017():
         "hieduc",  # Highest level of education
     ]
 
-    df = read_resp(
-        raw("2015_2017_FemRespSetup.dct"),
-        raw("2015_2017_FemRespData.dat.gz"),
-        usecols=usecols,
-    )
+    df = read_pdt("2015-2017", "female", usecols)
 
     invalid = [9997, 9998, 9999]
     df["cmintvw"] = df["cmintvw"].replace(invalid, np.nan)
@@ -940,11 +774,7 @@ def read_fem_resp_2019():
         "hieduc",  # Highest level of education
     ]
 
-    df = read_resp(
-        raw("2017_2019_FemRespSetup.dct"),
-        raw("2017_2019_FemRespData.dat.gz"),
-        usecols=usecols,
-    )
+    df = read_pdt("2017-2019", "female", usecols)
 
     invalid = [9997, 9998, 9999]
     df["cmintvw"] = df["cmintvw"].replace(invalid, np.nan)
@@ -1016,13 +846,11 @@ def read_fem_resp_2023():
         "rwant",  # Want more children
         "hieduc",  # Highest level of education
         "ftfmode",  # Interview mode: 1=in-person, 2=online/web (cycle 12 only)
+        "agebaby1",  # Age at first live birth
     ]
-    # for some reason, agebaby1 is the only variable that is not in upper case
-    usecols_upper = [col.upper() for col in usecols] + ["agebaby1"]
 
-    file_path = raw("NSFG-2022-2023-FemRespPUFData.sas7bdat")
-    df, _meta = pyreadstat.read_sas7bdat(str(file_path), usecols=usecols_upper)
-    df.columns = df.columns.str.lower()
+    # float64 throughout, as pyreadstat read the SAS file
+    df = read_pdt("2022-2023", "female", usecols).astype(float)
 
     df["agebaby1"] = df["agebaby1"].replace(97, np.nan)
     df["mardat01"] = df["mardat01"].replace(9997, np.nan)
@@ -1090,7 +918,7 @@ def read_male_resp_2002():
         "hieduc",  # Highest level of education
     ]
 
-    df = read_resp(raw("2002Male.dct"), raw("2002Male.dat.gz"), usecols=usecols)
+    df = read_pdt("2002", "male", usecols)
 
     df["numbiokid"] = df["evrchiln"].replace([np.nan, 98, 99], [0, np.nan, np.nan])
     df["everoper"] = df["everoper"].replace([8, 9], np.nan)
@@ -1152,9 +980,7 @@ def read_male_resp_2010():
         "hieduc",  # Highest level of education
     ]
 
-    df = read_resp(
-        raw("2006_2010_MaleSetup.dct"), raw("2006_2010_Male.dat.gz"), usecols=usecols
-    )
+    df = read_pdt("2006-2010", "male", usecols)
 
     df["numbiokid"] = df["evrchiln"].replace([np.nan, 98, 99], [0, np.nan, np.nan])
     df["everoper"] = df["everoper"].replace([8, 9], np.nan)
@@ -1210,11 +1036,7 @@ def read_male_resp_2013():
         "hieduc",  # Highest level of education
     ]
 
-    df = read_resp(
-        raw("2011_2013_MaleSetup.dct"),
-        raw("2011_2013_MaleData.dat.gz"),
-        usecols=usecols,
-    )
+    df = read_pdt("2011-2013", "male", usecols)
 
     df["addexp"] /= 10
     df["cmmarrhx"] = df.mardat01
@@ -1270,11 +1092,7 @@ def read_male_resp_2015():
         "hieduc",  # Highest level of education
     ]
 
-    df = read_resp(
-        raw("2013_2015_MaleSetup.dct"),
-        raw("2013_2015_MaleData.dat.gz"),
-        usecols=usecols,
-    )
+    df = read_pdt("2013-2015", "male", usecols)
 
     df["addexp"] /= 10
     df["cmmarrhx"] = df.mardat01
@@ -1328,11 +1146,7 @@ def read_male_resp_2017():
         "hieduc",  # Highest level of education
     ]
 
-    df = read_resp(
-        raw("2015_2017_MaleSetup.dct"),
-        raw("2015_2017_MaleData.dat.gz"),
-        usecols=usecols,
-    )
+    df = read_pdt("2015-2017", "male", usecols)
 
     # since cmbirth and cmmarrhx are no longer included, we reconstruct them.
     # `ager` is the integer age at interview, so the true age lies in
@@ -1418,11 +1232,7 @@ def read_male_resp_2019():
         "hieduc",  # Highest level of education
     ]
 
-    df = read_resp(
-        raw("2017_2019_MaleSetup.dct"),
-        raw("2017_2019_MaleData.dat.gz"),
-        usecols=usecols,
-    )
+    df = read_pdt("2017-2019", "male", usecols)
 
     # since cmbirth and cmmarrhx are no longer included, we reconstruct them.
     # `ager` is the integer age at interview, so the true age lies in
@@ -1508,11 +1318,9 @@ def read_male_resp_2023():
         "hieduc",  # Highest level of education
         "ftfmode",  # Interview mode: 1=in-person, 2=online/web (cycle 12 only)
     ]
-    usecols_upper = [col.upper() for col in usecols]
 
-    file_path = raw("NSFG-2022-2023-MaleRespPUFData.sas7bdat")
-    df, _meta = pyreadstat.read_sas7bdat(str(file_path), usecols=usecols_upper)
-    df.columns = df.columns.str.lower()
+    # float64 throughout, as pyreadstat read the SAS file
+    df = read_pdt("2022-2023", "male", usecols).astype(float)
 
     df["mardat01"] = df["mardat01"].replace(9997, np.nan)
     df["rwant"] = df["rwant"].replace([8, 9], np.nan)

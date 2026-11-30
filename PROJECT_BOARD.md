@@ -8,7 +8,7 @@ Cycle 12 (2022–2023) is in, the history is purged, and the harmonized extracts
 
 Open:
 
-- Task 22: Read the NSFG through pdt-nsfg — in progress. Also fixes `caseid`, which is null in cycles 3–5 and 12.
+- Task 22: Read the NSFG through pdt-nsfg — in progress. All 17 readers switched and verified (2026-11-30); the data path, missing-code handling and a new data release remain. Fixed `caseid` and men's `mar1diss` in cycle 12; `caseid` in 1982–1995 is still to add.
 - Task 18: Age at marriage is interval-censored from cycle 10 — reframed; `nsfg/intervals.py` written, estimator choice open.
 - Task 16: Weighted analysis instead of bootstrap resampling, where the CIs allow it — not started.
 - Task 17: Clean up `stop` cells and dead code so every notebook executes end to end — not started. `fertility` has 3 known errors.
@@ -1211,12 +1211,29 @@ Found while scoping: `caseid` is null for every row in cycles 3–5 and 12, for 
 
 ### Scope
 
-- [ ] Rebuild the `MarriageNSFG` env (it no longer exists) and add PublicDataToolkit, pinned to a tag, with its `data` extra
-- [ ] Decide how this repo finds pdt-nsfg's data: a sibling checkout via `nsfg.paths`, or a published pdt-nsfg data release. pdt-nsfg has no release yet
-- [ ] A loader: one function from (release, table, variables) to a frame with missing codes as NaN, using `pdt.extract`. Renames NCHS names to this repo's for 1982–1995, and each weight to `finalwgt`
-- [ ] Decide the codes pdt leaves unresolved, explicitly, as the readers do now
-- [ ] Prove it: for each cycle and sex, the new reader's frame after the same recodes against the old reader's, column by column. Expected: identical values, except NaN where pdt types a code the old reader kept as a number
-- [ ] Switch the readers over; delete the colspecs, `read_stata_dct`/`read_resp`, the `.dct` handling, the SAS reads, and the NCHS fetches in `download_nsfg.py`
-- [ ] Rebuild `data/interim`; compare frame hashes; attribute every difference (`caseid` at least)
+- [x] Rebuild the `MarriageNSFG` env (it no longer exists) and add PublicDataToolkit, pinned to a tag, with its `data` extra. `publicdatatoolkit[data] @ git+…@v0.2.9` in `pyproject.toml`; it brings `pyreadstat`, so that is no longer a direct dependency. `lifelines` still pins pandas to 2.3.3
+- [x] Decided below. For now `nsfg.paths.PDT_NSFG` is `../pdt-nsfg`, overridable with the `PDT_NSFG` environment variable, and needs `make data` run there
+- [x] A loader: `marriage.read_pdt(release, table, usecols)`, over `pdt.extract` with `original=True`, so values come back as NCHS's files have them and every reader's own recodes apply unchanged. Takes `{our name: NCHS name}` for 1982–1995. Blanks (pdt's ".") become NaN and dtypes follow `read_fwf`'s inference, so the frames match the old ones dtype for dtype
+- [ ] Move missing-code handling to pdt (`original=False`), and decide the codes pdt leaves unresolved, explicitly. A separate step, expected to move numbers
+- [x] Prove it: each of the 14 `.dct` and SAS reads compared table by table, then the whole of `data/interim` against the baseline (below)
+- [x] Switch the readers over: all 17 now call `read_pdt`. Deleted `FixedWidthVariables`, `read_stata_dct`, `read_resp`, the colspecs and the SAS reads
+- [ ] Delete the NCHS fetches in `download_nsfg.py` and the derived 1988 lines file, once the data-path decision is made. Nothing in the pipeline reads NSFG files from `data/raw` any more
+- [x] Rebuild `data/interim`; compare frame hashes; attribute every difference
+- [ ] Add `caseid` for 1982–1995: the readers never read it, and pdt-nsfg has `CASEID` in every release. Its own commit
+- [ ] pdt-nsfg should harmonize the case ID (Allen, 2026-11-30): NCHS spells it `CASEID` in every release but 2022–2023, which has `CaseID`. Keep each release's spelling in the records and give the variable one name across releases. Work for pdt-nsfg, not here; until then `read_pdt` finds `CaseID` because pdt's lookup ignores case
+- [x] How this repo gets pdt-nsfg's data: a pdt-nsfg data release, fetched by `download_nsfg.py` (Allen, 2026-11-30). Waits on pdt-nsfg publishing one
 - [ ] Re-execute the notebooks, publish a new data release, and update `download_nsfg.py --extracts` with its sums
 - [ ] Update CLAUDE.md and README for the new data path
+- [ ] `notebooks/validate_sex_ratio.md` carries its own copy of the old readers (`read_stata`, `read_fem_resp(dct, dat)`), which no longer exist. Port it or archive it
+
+### Result of the switch (2026-11-30)
+
+`make data` before and after. Shapes and per-cycle counts are unchanged, as are `marriage_by_cohort_{female,male}.parquet` (identical hashes). The respondent frames differ in exactly these ways, and with them undone the frame hashes match the baseline:
+
+- `finalwgt` in cycles 6 and 7 (2002, 2006–2010), 2,796 female and 2,299 male rows, by one ULP (relative 2.7e-16 at most). pdt's value equals the correctly rounded `float()` of the file's text in every case; `read_fwf`'s default fast float parser was off by one.
+- `caseid` in cycle 12, all rows, both sexes: was null, now filled. The old reader asked for `CASEID` and the SAS file spells it `CaseID`; pyreadstat skipped the missing name without a word. pdt's lookup ignores case where that is unambiguous.
+- `mar1diss` in cycle 12, men: 1,622 rows, was null, now filled, for the same reason (the file spells it `mar1diss`). The distribution is close to cycle 11's (mean 4.2 against 4.0). Nothing in the analysis uses it; only `clean_nsfg`'s consistency checks do.
+- `mar1diss`, 14 female rows in cycles 6, 7 and 9: `-0.0` became `0.0`. NCHS's file writes `-0` there; `read_fwf` kept the sign and pdt reads an integer. Equal as numbers, different as hashes.
+- Column order: `read_fwf` with `usecols` returned columns in file order, `read_pdt` in the order asked for. Cosmetic, but it changes the tables `clean_nsfg` displays.
+
+New frame hashes: female 11383985706088210703, male 2729872399432582567. All validators pass, and the 22 tests.
