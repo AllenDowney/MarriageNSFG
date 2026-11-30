@@ -1225,7 +1225,7 @@ Found while scoping: `caseid` is null for every row in cycles 3–5 and 12, for 
 - [x] How this repo gets pdt-nsfg's data: a pdt-nsfg data release, fetched by `download_nsfg.py` (Allen, 2026-11-30). Waits on pdt-nsfg publishing one
 - [ ] Re-execute the notebooks, publish a new data release, and update `download_nsfg.py --extracts` with its sums
 - [ ] Update CLAUDE.md and README for the new data path
-- [ ] `notebooks/validate_sex_ratio.md` carries its own copy of the old readers (`read_stata`, `read_fem_resp(dct, dat)`), which no longer exist. Port it or archive it
+- [x] `validate_sex_ratio` moved to `notebooks/archive/` (2026-11-30). It was not broken, as first noted here: it defines its own `read_stata` and readers. But all it runs is a tabulation of `babysex` in the 2015–2017 pregnancy file, which pdt-nsfg does not have (its pregnancy files are 2017–2019 and 2022–2023); the rest is a stale copy of the readers, defined and never called
 
 ### Result of the switch (2026-11-30)
 
