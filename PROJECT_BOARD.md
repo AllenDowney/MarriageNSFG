@@ -2,33 +2,37 @@
 
 Numbered tasks for tracking work. Each task has a permanent number; add new tasks at the end. Update status as work progresses.
 
-### Current focus (2026-09-20)
+### Current focus (2026-11-30)
 
-The 2022–2023 NSFG cycle (cycle 12) has been downloaded and the ETL already runs on it — both HDF files in the working tree contain cycle 12. What remains is to refresh the downstream analysis, and to get the repo into a state where the next cycle is straightforward.
+Cycle 12 (2022–2023) is in, the history is purged, and the harmonized extracts are published as a release. The next piece of work is Task 22: read the NSFG through pdt-nsfg instead of this repo's own per-cycle readers. PublicDataToolkit's Task 75 extended pdt-nsfg to every file and variable this repo reads, and left a plan for the switch.
 
-- **Task 1:** Reorganize the repo — **done** (`b6ab4cf`); data verified identical before and after.
-- **Task 2:** Rebuild the conda environment — **done**; `MarriageNSFG` is now Python 3.13.15. Old env kept as `MarriageNSFG-py310`.
-- **Task 3:** Commit 17 months of pending work — **done** (`5d3a315`), code and notebooks only.
-- **Task 4:** Remove NSFG/IPUMS data from the repo and its history — **done** (`8c77151`). Purging the orphaned LFS objects on GitHub was judged unnecessary (2026-11-10).
-- **Task 5:** Write the data download script — **written** (`scripts/download_nsfg.py`), covers all 29 NSFG files.
-- **Task 6:** Update the analysis for cycle 12 — **done**: data regenerated, 7 of 8 notebooks run clean, figures refreshed. `fertility` has 3 known errors, tracked under Task 17.
-- **Task 7:** Is cycle 12's education recode wrong? — **resolved**; not a defect. Codebook cached.
-- **Task 8:** PEP-8 rename + dispatch wrapper — **done**; 39 functions renamed, verified byte-identical output.
-- **Task 9:** Fix the pandas landmines — **downgraded**: the one "live" site is dead code. Verified identical output under pandas 3.0.6 / numpy 2.5.
-- **Task 10:** Consolidated codebook metadata — not started.
-- **Task 11:** Validation coverage — **done**; `nsfg/validate.py` + 15 unit tests. The feasibility check reproduces the Task 14 catch.
-- **Task 12:** Write `CLAUDE.md` — not started.
-- **Task 13:** Excise `thinkstats2` in favor of `empiricaldist` — **resolved by deletion**; the code it would have ported was unreachable.
-- **Task 14:** Reconstructed `cmbirth` was off by a year in cycles 10–12 — **fixed**; HDFs regenerated, figures refreshed.
-- **Task 15:** `fertility.ipynb` and `intent.ipynb` reference columns the pipeline does not produce — **done**: `intent` clean, `fertility` 36 errors → 3, of which 2 are a deliberate `stop`.
-- **Task 16:** Replace bootstrap resampling with weighted analysis where the CIs allow it — not started.
-- **Task 17:** Clean up `stop` cells and dead code so every notebook executes end to end — not started.
-- **Task 18:** Age at marriage is interval-censored from cycle 10, not exactly observed — **reframed**; `nsfg/intervals.py` written, estimator choice open.
-- **Task 19:** Delete the pre-purge backup — **done** (2026-11-10); verified to hold nothing unique, then deleted.
-- **Task 20:** The "NSFG may not be redistributed" claim is unsupported — **done**; corrected in the README, CLAUDE.md, codebooks note, download script and essay draft.
-- **Task 21:** Publish the harmonized extracts outside git — **done**; release `data-2026-11-10`, fetched with `download_nsfg.py --extracts`.
+Open:
 
-**All three urgent items are closed.** `fertility.ipynb` and `.gitattributes` are committed (`5d3a315`), so the work is no longer single-copy and a fresh clone resolves its LFS pointers. Task 7 turned out not to be a defect — the cycle-12 education recode is correct, verified against the now-cached codebook. But the cycle-boundary sweep that followed found a different one: Task 14, a year-long error in reconstructed `cmbirth` affecting roughly 10% of women's cohort assignments in cycles 10–12. That now blocks Task 6.
+- Task 22: Read the NSFG through pdt-nsfg — in progress. Also fixes `caseid`, which is null in cycles 3–5 and 12.
+- Task 18: Age at marriage is interval-censored from cycle 10 — reframed; `nsfg/intervals.py` written, estimator choice open.
+- Task 16: Weighted analysis instead of bootstrap resampling, where the CIs allow it — not started.
+- Task 17: Clean up `stop` cells and dead code so every notebook executes end to end — not started. `fertility` has 3 known errors.
+- Task 10: Consolidated codebook metadata — not started, and probably superseded by pdt-nsfg's metadata once Task 22 is done.
+
+Done:
+
+- Task 1: Reorganize the repo (`b6ab4cf`); data verified identical before and after.
+- Task 2: Rebuild the conda environment. The env was later lost and is rebuilt under Task 22.
+- Task 3: Commit 17 months of pending work (`5d3a315`).
+- Task 4: Remove NSFG/IPUMS data from the repo and its history (`8c77151`).
+- Task 5: The data download script, `scripts/download_nsfg.py`, covering all 29 NSFG files.
+- Task 6: Update the analysis for cycle 12.
+- Task 7: Cycle 12's education recode — not a defect.
+- Task 8: PEP-8 rename and dispatch wrapper; verified byte-identical output.
+- Task 9: Pandas landmines — the one live site was dead code.
+- Task 11: Validation coverage; `nsfg/validate.py` and 15 unit tests.
+- Task 12: `CLAUDE.md` (`7f8eccb`).
+- Task 13: `thinkstats2` excised by deleting the unreachable code that used it.
+- Task 14: Reconstructed `cmbirth` was a year off in cycles 10–12; fixed.
+- Task 15: Columns `fertility` and `intent` referenced but the pipeline did not produce.
+- Task 19: Pre-purge backup verified and deleted (2026-11-10).
+- Task 20: The "NSFG may not be redistributed" claim corrected.
+- Task 21: Harmonized extracts published as release `data-2026-11-10`.
 
 ### How this repo fits together
 
@@ -616,7 +620,7 @@ age under both conventions.
 
 ## Task 12: Write `CLAUDE.md`
 
-**Status:** Not started.
+**Status:** Done 2026-09-20 (`7f8eccb`); this section was not updated at the time.
 
 **Context:** The traps in this repo are not guessable, and the "Traps" section at the top of this board is the raw material. A future session needs to know that readers assume the CWD is the repo root, that four notebooks import a module that does not exist, that three notebooks are nbformat v3, that `marriage.py` and `utils.py` collide on six names, and that the markdown is the source of truth and the `.ipynb` is generated.
 
@@ -1192,3 +1196,27 @@ Keep them out of git itself: a GitHub release asset or a Zenodo deposit (which a
 - [x] Record the version of the pipeline that produced them: the tag is the code, and the release README gives the frame hashes
 
 Found while building it: the `MaleMarriageData.parquet` on disk was stale. It was written at 13:52 on 2026-09-20, before `ca25eb7` stopped the male readers from overwriting the integer `ager` with `ager + 0.5`. Rebuilding changed `ager` in 14,117 rows, all in iterations 10–12, and nothing else; the female frame hash was unchanged (16647450329505251416). The release has the rebuilt file (male frame hash 17792672795944109241). The notebook outputs were then re-executed (`afb9099`): the men's curves in `marriage_lifelines` moved in the tails (1990s cohort near age 32 from about 50% to 57%), and the `jb/` estimates were unaffected because `add_bounds` floors `ager`.
+
+---
+
+## Task 22: Read the NSFG through pdt-nsfg
+
+**Status:** In progress (opened 2026-11-30).
+
+`nsfg/marriage.py` reads each cycle with its own reader: fixed-width colspecs for 1982–1995, Stata `.dct` files for 2002–2019, SAS files for 2022–2023, plus a derived `1988FemRespDataLines.dat.gz`. [pdt-nsfg](https://github.com/AllenDowney/pdt-nsfg) now holds every file and variable those readers use (PublicDataToolkit Task 75): ten releases, the female file of each and the male file from 2002, as common-format parquet with an exact round trip to NCHS's files, and with missing codes typed from NCHS's documentation. The plan for the switch is in `PublicDataToolkit/planning/tasks/task-75.md`, "The switch, as a plan".
+
+The division of labour: pdt-nsfg reads the files and says which codes are refused, don't know or inapplicable. Everything that harmonizes across cycles stays here, because those are this project's analysis choices: the FMARITAL 3–6 → 2–5 remap, the marend01 orderings, the +9000/+90000 month-unknown adjustments, ADDEXP/10, AGEBABY1/100, anycoll and bdegree, rwant from WANTKID2, invalid divorce dates, 1988's cmmarrhx, `clean_resp`, `digitize_resp` and the validators.
+
+Found while scoping: `caseid` is null for every row in cycles 3–5 and 12, for women and men. For cycle 12 the reader asks for `caseid` and the 2022–2023 file spells it `CaseID` (PublicDataToolkit Task 19); the 1982–1995 readers do not read it at all. Reading through pdt-nsfg fixes both, which changes the extracts, so it gets its own commit and a new data release.
+
+### Scope
+
+- [ ] Rebuild the `MarriageNSFG` env (it no longer exists) and add PublicDataToolkit, pinned to a tag, with its `data` extra
+- [ ] Decide how this repo finds pdt-nsfg's data: a sibling checkout via `nsfg.paths`, or a published pdt-nsfg data release. pdt-nsfg has no release yet
+- [ ] A loader: one function from (release, table, variables) to a frame with missing codes as NaN, using `pdt.extract`. Renames NCHS names to this repo's for 1982–1995, and each weight to `finalwgt`
+- [ ] Decide the codes pdt leaves unresolved, explicitly, as the readers do now
+- [ ] Prove it: for each cycle and sex, the new reader's frame after the same recodes against the old reader's, column by column. Expected: identical values, except NaN where pdt types a code the old reader kept as a number
+- [ ] Switch the readers over; delete the colspecs, `read_stata_dct`/`read_resp`, the `.dct` handling, the SAS reads, and the NCHS fetches in `download_nsfg.py`
+- [ ] Rebuild `data/interim`; compare frame hashes; attribute every difference (`caseid` at least)
+- [ ] Re-execute the notebooks, publish a new data release, and update `download_nsfg.py --extracts` with its sums
+- [ ] Update CLAUDE.md and README for the new data path
