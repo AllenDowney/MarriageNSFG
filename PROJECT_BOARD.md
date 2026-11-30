@@ -1214,7 +1214,8 @@ Found while scoping: `caseid` is null for every row in cycles 3–5 and 12, for 
 - [x] Rebuild the `MarriageNSFG` env (it no longer exists) and add PublicDataToolkit, pinned to a tag, with its `data` extra. `publicdatatoolkit[data] @ git+…@v0.2.9` in `pyproject.toml`; it brings `pyreadstat`, so that is no longer a direct dependency. `lifelines` still pins pandas to 2.3.3
 - [x] Decided below. For now `nsfg.paths.PDT_NSFG` is `../pdt-nsfg`, overridable with the `PDT_NSFG` environment variable, and needs `make data` run there
 - [x] A loader: `marriage.read_pdt(release, table, usecols)`, over `pdt.extract` with `original=True`, so values come back as NCHS's files have them and every reader's own recodes apply unchanged. Takes `{our name: NCHS name}` for 1982–1995. Blanks (pdt's ".") become NaN and dtypes follow `read_fwf`'s inference, so the frames match the old ones dtype for dtype
-- [ ] Move missing-code handling to pdt (`original=False`), and decide the codes pdt leaves unresolved, explicitly. A separate step, expected to move numbers
+- [x] Move missing-code handling to pdt: `read_pdt` now returns every refused, don't know, not ascertained and inapplicable code as NaN, typed by pdt-nsfg's metadata, and 62 of the readers' own `replace(…, np.nan)` lines are gone (result below). No codes were left unresolved for the variables read here. `read_pdt(..., inap={name: value})` covers the one place inapplicable has a value: a man never asked how many children he has has none
+- [ ] pdt-nsfg types some codes valid whose labels say missing: 1982 AGEBABY1 9999 "Missing" (6 rows; the 1982 reader still replaces it, with a comment), 1988 QDICMO 0 "Missing", 99898 "Don't know" in 1982 FMAR1MO and 1988 F15MO, F19M1MO, A_3, F26M1MO, F27M1MO, and FMARIT 0 "Don't know/refused" in 2017–2019 and 2022–2023. Only the first occurs among the values this repo reads. Work for pdt-nsfg
 - [x] Prove it: each of the 14 `.dct` and SAS reads compared table by table, then the whole of `data/interim` against the baseline (below)
 - [x] Switch the readers over: all 17 now call `read_pdt`. Deleted `FixedWidthVariables`, `read_stata_dct`, `read_resp`, the colspecs and the SAS reads
 - [ ] Delete the NCHS fetches in `download_nsfg.py` and the derived 1988 lines file, once the data-path decision is made. Nothing in the pipeline reads NSFG files from `data/raw` any more
@@ -1237,3 +1238,13 @@ Found while scoping: `caseid` is null for every row in cycles 3–5 and 12, for 
 - Column order: `read_fwf` with `usecols` returned columns in file order, `read_pdt` in the order asked for. Cosmetic, but it changes the tables `clean_nsfg` displays.
 
 New frame hashes: female 11383985706088210703, male 2729872399432582567. All validators pass, and the 22 tests.
+
+### Result of moving missing codes to pdt (2026-11-30)
+
+`make data` before and after; shapes, counts and the cohort tables unchanged. Every difference is a code that had been treated as data and is now NaN:
+
+- `cmdivorcx`, cycle 12 women, 3 rows: 97170, a divorce date computed from MARDIS01's 9997 (not ascertained) as `(9997 − 1900) × 12 + 6`. `mardis01` itself: 4 rows of 9997.
+- `cmdivw`, men in cycles 6–9, 40 rows: 9998 and 9999 used as century months, dates in the 2600s.
+- `degrees` 9 (3 women, cycles 6–7); `evrchil` 8 and 9 (11 men, cycles 6–7); `evrchiln` 98 and 99 (3 men, cycle 6); `evbiokid` 8 and 9 (28 men, cycle 12).
+
+Removing the 62 redundant `replace` lines was then checked on its own: identical hashes, except 1982 `agebaby1`, whose 9999 pdt-nsfg types as valid, so that one line stays. New frame hashes: female 3620412385283915453, male 15580687249238126266. Validators and tests pass.

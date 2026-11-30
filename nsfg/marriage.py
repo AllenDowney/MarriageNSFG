@@ -5,6 +5,8 @@ Copyright 2014 Allen B. Downey
 License: GNU GPLv3 http://www.gnu.org/licenses/gpl.html
 """
 
+import warnings
+
 import numpy as np
 import pandas as pd
 
@@ -25,27 +27,38 @@ def value_counts(series, **options):
     return series.value_counts(**options).sort_index()
 
 
-def read_pdt(release, table, usecols):
+def read_pdt(release, table, usecols, inap=None):
     """Reads NSFG variables from pdt-nsfg's common-format files.
 
-    Each value is as NCHS's file has it, missing-value codes included
-    (pdt's original=True), so the readers' own recodes apply unchanged. A
-    blank in the file, which pdt gives as ".", becomes NaN, and each column
-    gets the dtype pd.read_fwf would infer: int64 when every value is a
-    whole number, float64 otherwise.
+    Every code NCHS's documentation marks as refused, don't know, not
+    ascertained or inapplicable is NaN, typed by pdt-nsfg's metadata, as is
+    a blank. Each column gets the dtype pd.read_fwf would infer: int64 when
+    every value is a whole number, float64 otherwise.
+
+    pdt warns where a blank counts as inapplicable only by an inferred
+    correction; those warnings are dropped here, since a blank is NaN
+    either way.
 
     release: pdt-nsfg release id, like "2017-2019"
     table: "female" or "male"
     usecols: variable names, in any case, or {our name: NCHS name} where
         this repo uses names of its own (1982-1995)
+    inap: {our name: value} for variables where inapplicable has a value in
+        this analysis, like 0 children for a man never asked how many he
+        has. Refused and don't know stay NaN.
 
     returns: DataFrame with lowercase column names, in the order of usecols
     """
     from pdt.extract import extract
 
     names = dict(usecols) if isinstance(usecols, dict) else {c: c for c in usecols}
-    frame = extract(PDT_NSFG, release, list(names.values()), table=table, original=True).frame
-    frame.columns = [str(c).lower() for c in names]
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message=r"\w+: code \. \(.*left null as inap")
+        frame = extract(PDT_NSFG, release, list(names.values()), table=table).frame
+        frame.columns = [str(c).lower() for c in names]
+        for ours, value in (inap or {}).items():
+            filled = extract(PDT_NSFG, release, [names[ours]], table=table, missing={"inap": value})
+            frame[ours] = filled.frame.iloc[:, 0].to_numpy()
     for col in frame.columns:
         cells = frame[col].astype(object)
         values = pd.to_numeric(cells.where(cells != ".")).astype(float)
@@ -213,12 +226,8 @@ def read_fem_resp_1982():
     }
     df = read_pdt("1982", "female", columns)
 
-    df["agebaby1"] = df["agebaby1"].replace([9999], np.nan) / 100.0
-    df["cmintvw"] = df["cmintvw"].replace([9797, 9898, 9999], np.nan)
-    df["cmbirth"] = df["cmbirth"].replace([9797, 9898, 9999], np.nan)
-    df["cmmarrhx"] = df["cmmarrhx"].replace([9797, 9898, 9999], np.nan)
-    df["cmdivorcx"] = df["cmdivorcx"].replace([9797, 9898, 9999], np.nan)
-    df["cmstphsbx"] = df["cmstphsbx"].replace([9797, 9898, 9999], np.nan)
+    # pdt-nsfg labels 9999 "Missing" but types it valid, so it is not NaN yet
+    df["agebaby1"] = df["agebaby1"].replace(9999, np.nan) / 100.0
     df["marend01"] = df["marend01"].replace(
         [4, 5, 7, 8, 9], [1, 2, np.nan, np.nan, np.nan]
     )
@@ -372,15 +381,7 @@ def read_fem_resp_1995():
     }
     df = read_pdt("1995", "female", columns)
 
-    invalid = [9997, 9998, 9999]
-    df["agebaby1"] = df["agebaby1"].replace(invalid, np.nan) / 100.0
-    df["cmintvw"] = df["cmintvw"].replace(invalid, np.nan)
-    df["cmbirth"] = df["cmbirth"].replace(invalid, np.nan)
-    df["cmmarrhx"] = df["cmmarrhx"].replace(invalid, np.nan)
-    df["cmdivorcx"] = df["cmdivorcx"].replace(invalid, np.nan)
-    df["cmstphsbx"] = df["cmstphsbx"].replace(invalid, np.nan)
-    df["timesmar"] = df["timesmar"].replace([98, 99], np.nan)
-    df["marend01"] = df["marend01"].replace([7, 8, 9], [np.nan, np.nan, np.nan])
+    df["agebaby1"] = df["agebaby1"] / 100.0
 
     # fill in educational variables
     df["bdegree"] = (df["hidegree"] >= 3).where(df["hidegree"].notna())
@@ -443,15 +444,9 @@ def read_fem_resp_2002():
 
     df = read_pdt("2002", "female", usecols)
 
-    invalid = [9997, 9998, 9999]
-    df["agebaby1"] = df["agebaby1"].replace(invalid, np.nan) / 100.0
-    df["cmintvw"] = df["cmintvw"].replace(invalid, np.nan)
-    df["cmbirth"] = df["cmbirth"].replace(invalid, np.nan)
-    df["cmmarrhx"] = df["cmmarrhx"].replace(invalid, np.nan)
-    df["cmdivorcx"] = df["cmdivorcx"].replace(invalid, np.nan)
+    df["agebaby1"] = df["agebaby1"] / 100.0
     df["tubs"] = df["tubs"].replace([1, 2], [1, 5])
     df["hyst"] = df["hyst"].replace([1, 2], [1, 5])
-    df["rwant"] = df["rwant"].replace([8, 9], np.nan)
 
     # Fill in educational variables
     df["bdegree"] = (df["hieduc"] >= 12).where(df["hieduc"].notna())
@@ -508,15 +503,9 @@ def read_fem_resp_2010():
 
     df = read_pdt("2006-2010", "female", usecols)
 
-    invalid = [9997, 9998, 9999]
-    df["agebaby1"] = df["agebaby1"].replace(invalid, np.nan) / 100.0
-    df["cmintvw"] = df["cmintvw"].replace(invalid, np.nan)
-    df["cmbirth"] = df["cmbirth"].replace(invalid, np.nan)
-    df["cmmarrhx"] = df["cmmarrhx"].replace(invalid, np.nan)
-    df["cmdivorcx"] = df["cmdivorcx"].replace(invalid, np.nan)
+    df["agebaby1"] = df["agebaby1"] / 100.0
     df["tubs"] = df["tubs"].replace([1, 2], [1, 5])
     df["hyst"] = df["hyst"].replace([1, 2], [1, 5])
-    df["rwant"] = df["rwant"].replace([8, 9], np.nan)
 
     # Fill in educational variables
     df["bdegree"] = (df["hieduc"] >= 12).where(df["hieduc"].notna())
@@ -576,13 +565,7 @@ def read_fem_resp_2013():
 
     df = read_pdt("2011-2013", "female", usecols)
 
-    invalid = [9997, 9998, 9999]
-    df["agebaby1"] = df["agebaby1"].replace(invalid, np.nan) / 100.0
-    df["cmintvw"] = df["cmintvw"].replace(invalid, np.nan)
-    df["cmbirth"] = df["cmbirth"].replace(invalid, np.nan)
-    df["cmmarrhx"] = df["cmmarrhx"].replace(invalid, np.nan)
-    df["cmdivorcx"] = df["cmdivorcx"].replace(invalid, np.nan)
-    df["rwant"] = df["rwant"].replace([8, 9], np.nan)
+    df["agebaby1"] = df["agebaby1"] / 100.0
 
     # Fill in educational variables
     df["bdegree"] = (df["hieduc"] >= 12).where(df["hieduc"].notna())
@@ -639,13 +622,7 @@ def read_fem_resp_2015():
 
     df = read_pdt("2013-2015", "female", usecols)
 
-    invalid = [9997, 9998, 9999]
-    df["agebaby1"] = df["agebaby1"].replace(invalid, np.nan) / 100.0
-    df["cmintvw"] = df["cmintvw"].replace(invalid, np.nan)
-    df["cmbirth"] = df["cmbirth"].replace(invalid, np.nan)
-    df["cmmarrhx"] = df["cmmarrhx"].replace(invalid, np.nan)
-    df["cmdivorcx"] = df["cmdivorcx"].replace(invalid, np.nan)
-    df["rwant"] = df["rwant"].replace([8, 9], np.nan)
+    df["agebaby1"] = df["agebaby1"] / 100.0
 
     # Fill in educational variables
     df["bdegree"] = (df["hieduc"] >= 12).where(df["hieduc"].notna())
@@ -700,9 +677,6 @@ def read_fem_resp_2017():
 
     df = read_pdt("2015-2017", "female", usecols)
 
-    invalid = [9997, 9998, 9999]
-    df["cmintvw"] = df["cmintvw"].replace(invalid, np.nan)
-    df["rwant"] = df["rwant"].replace([8, 9], np.nan)
 
     # Fill in educational variables
     df["bdegree"] = (df["hieduc"] >= 12).where(df["hieduc"].notna())
@@ -776,9 +750,6 @@ def read_fem_resp_2019():
 
     df = read_pdt("2017-2019", "female", usecols)
 
-    invalid = [9997, 9998, 9999]
-    df["cmintvw"] = df["cmintvw"].replace(invalid, np.nan)
-    df["rwant"] = df["rwant"].replace([8, 9], np.nan)
 
     # Fill in educational variables
     df["bdegree"] = (df["hieduc"] >= 12).where(df["hieduc"].notna())
@@ -852,9 +823,6 @@ def read_fem_resp_2023():
     # float64 throughout, as pyreadstat read the SAS file
     df = read_pdt("2022-2023", "female", usecols).astype(float)
 
-    df["agebaby1"] = df["agebaby1"].replace(97, np.nan)
-    df["mardat01"] = df["mardat01"].replace(9997, np.nan)
-    df["rwant"] = df["rwant"].replace([8, 9], np.nan)
 
     # Fill in educational variables (note change of codes)
     df["bdegree"] = (df["hieduc"] >= 8).where(df["hieduc"].notna())
@@ -920,9 +888,8 @@ def read_male_resp_2002():
 
     df = read_pdt("2002", "male", usecols)
 
-    df["numbiokid"] = df["evrchiln"].replace([np.nan, 98, 99], [0, np.nan, np.nan])
-    df["everoper"] = df["everoper"].replace([8, 9], np.nan)
-    df["rwant"] = df["rwant"].replace([8, 9], np.nan)
+    # a man not asked how many children he has has none; refused and don't know stay NaN
+    df["numbiokid"] = read_pdt("2002", "male", ["evrchiln"], inap={"evrchiln": 0})["evrchiln"]
 
     # Fill in educational variables
     df["bdegree"] = (df["hieduc"] >= 12).where(df["hieduc"].notna())
@@ -932,9 +899,6 @@ def read_male_resp_2002():
     )
 
     df["addexp"] /= 10
-    df["cmintvw"] = df["cmintvw"].replace([9797, 9898, 9999], np.nan)
-    df["marrend4"] = df["marrend4"].replace([8, 9], np.nan)
-    df["timesmar"] = df["timesmar"].replace([98, 99], np.nan)
 
     # the way marriage ends are recorded is really confusing,
     # but it looks like marrend4 is the end of the first marriage.
@@ -982,9 +946,8 @@ def read_male_resp_2010():
 
     df = read_pdt("2006-2010", "male", usecols)
 
-    df["numbiokid"] = df["evrchiln"].replace([np.nan, 98, 99], [0, np.nan, np.nan])
-    df["everoper"] = df["everoper"].replace([8, 9], np.nan)
-    df["rwant"] = df["rwant"].replace([8, 9], np.nan)
+    # a man not asked how many children he has has none; refused and don't know stay NaN
+    df["numbiokid"] = read_pdt("2006-2010", "male", ["evrchiln"], inap={"evrchiln": 0})["evrchiln"]
 
     # Fill in educational variables
     df["bdegree"] = (df["hieduc"] >= 12).where(df["hieduc"].notna())
@@ -1040,7 +1003,6 @@ def read_male_resp_2013():
 
     df["addexp"] /= 10
     df["cmmarrhx"] = df.mardat01
-    df["rwant"] = df["rwant"].replace([8, 9], np.nan)
 
     # Fill in educational variables
     df["bdegree"] = (df["hieduc"] >= 12).where(df["hieduc"].notna())
@@ -1049,7 +1011,6 @@ def read_male_resp_2013():
         range(5, 16), [1, 1, 1, 2, 4, 5, 7, 8, 9, 11, 10]
     )
 
-    df["everoper"] = df["everoper"].replace([8, 9], np.nan)
 
     df["evrmarry"] = df.evrmarry == 1
     df["divorced"] = df.marend01 == 1
@@ -1096,7 +1057,6 @@ def read_male_resp_2015():
 
     df["addexp"] /= 10
     df["cmmarrhx"] = df.mardat01
-    df["rwant"] = df["rwant"].replace([8, 9], np.nan)
 
     # Fill in educational variables
     df["bdegree"] = (df["hieduc"] >= 12).where(df["hieduc"].notna())
@@ -1105,7 +1065,6 @@ def read_male_resp_2015():
         range(5, 16), [1, 1, 1, 2, 4, 5, 7, 8, 9, 11, 10]
     )
 
-    df["everoper"] = df["everoper"].replace([8, 9], np.nan)
 
     df["evrmarry"] = df.evrmarry == 1
     df["divorced"] = df.marend01 == 1
@@ -1162,7 +1121,6 @@ def read_male_resp_2017():
     # for the +6 this replaced. See Task 14 on the project board.
     df["cmbirth"] = df.cmintvw - df.ager * 12 - 6
     df["cmmarrhx"] = (df.mardat01 - 1900) * 12 + 6
-    df["rwant"] = df["rwant"].replace([8, 9], np.nan)
 
     # Fill in educational variables
     df["bdegree"] = (df["hieduc"] >= 12).where(df["hieduc"].notna())
@@ -1171,7 +1129,6 @@ def read_male_resp_2017():
         range(5, 16), [1, 1, 1, 2, 4, 5, 7, 8, 9, 11, 10]
     )
 
-    df["everoper"] = df["everoper"].replace([8, 9], np.nan)
 
     df["addexp"] /= 10
     df["evrmarry"] = df.evrmarry == 1
@@ -1247,7 +1204,6 @@ def read_male_resp_2019():
     # -6 gives bias -0.002 yr and RMSE 0.290 yr, against +0.998 / 1.039
     # for the +6 this replaced. See Task 14 on the project board.
     df["cmbirth"] = df.cmintvw - df.ager * 12 - 6
-    df["rwant"] = df["rwant"].replace([8, 9], np.nan)
 
     # Fill in educational variables
     df["bdegree"] = (df["hieduc"] >= 12).where(df["hieduc"].notna())
@@ -1264,7 +1220,6 @@ def read_male_resp_2019():
     df["separated"] = df.marend01 == 2
     df["widowed"] = df.marend01 == 3
     df["stillma"] = (df.fmarno == 1) & (df.fmarital == 1)
-    df["everoper"] = df["everoper"].replace([8, 9], np.nan)
 
     df = df.rename(columns={"wgt2017_2019": "finalwgt"})
     df = df.rename(columns={"biokids": "numbiokid"})
@@ -1320,10 +1275,8 @@ def read_male_resp_2023():
     ]
 
     # float64 throughout, as pyreadstat read the SAS file
-    df = read_pdt("2022-2023", "male", usecols).astype(float)
+    df = read_pdt("2022-2023", "male", usecols, inap={"numbiokid": 0}).astype(float)
 
-    df["mardat01"] = df["mardat01"].replace(9997, np.nan)
-    df["rwant"] = df["rwant"].replace([8, 9], np.nan)
 
     # Fill in educational variables (note change of codes)
     df["bdegree"] = (df["hieduc"] >= 8).where(df["hieduc"].notna())
@@ -1352,8 +1305,6 @@ def read_male_resp_2023():
     df["widowed"] = df.marend01 == 3
     df["stillma"] = (df.fmarno == 1) & (df.fmarital == 1)
 
-    df["numbiokid"] = df["numbiokid"].replace([np.nan, 98, 99], [0, np.nan, np.nan])
-    df["everoper"] = df["everoper"].replace([8, 9], np.nan)
     df = df.rename(columns={"wgt2022_2023": "finalwgt"})
     df["cycle"] = 12
 
