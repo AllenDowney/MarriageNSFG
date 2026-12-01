@@ -58,9 +58,7 @@ Never edit the `.ipynb` directly. Commit the `.md` and `.ipynb` together or they
 
 ## Writing markdown
 
-Two conventions for every `.md` file in this repo — the board, the planning docs, the README, and anything under `jb/`.
-
-No hard line breaks inside a paragraph. One paragraph is one line, however long. Wrapping at 80 columns makes every later edit produce a re-flow diff that buries the actual change, and editors soft-wrap anyway. The same goes for list items: a bullet is one line.
+For every `.md` file in this repo — the board, the planning docs, the README, and anything under `jb/`:
 
 No bold for emphasis. Italics where a word genuinely needs marking, and otherwise let the sentence carry it. Bold used as a lead-in to bullets or paragraphs counts as emphasis too — it reads as shouting, and once it is everywhere it emphasises nothing.
 

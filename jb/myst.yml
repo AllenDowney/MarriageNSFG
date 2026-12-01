@@ -10,7 +10,7 @@ project:
     - file: agentic_data_science.md
       title: Agentic Data Science
     - file: marriage_2024_2025.md
-      title: Still Marrying Later (draft)
+      title: Still Marrying Later
 
 site:
   template: book-theme
