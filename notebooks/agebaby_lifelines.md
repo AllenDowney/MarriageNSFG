@@ -23,12 +23,11 @@ import seaborn as sns
 
 from nsfg.utils import decorate
 from nsfg.utils import value_counts
-from nsfg.design import Design
+from nsfg.intervals import add_birth_bounds, design_curves
 
-# ages at which the curves are estimated, monthly; built from whole months
-# so integer ages are exact (13 + 120/12 by repeated addition is 23.00000000000007,
-# just past the last respondents interviewed at 23, which drops that point)
-GRID = np.arange(13 * 12, 55 * 12) / 12
+# ages at which the curves are estimated, quarter years; built from whole
+# quarters so integer ages are exact (repeated addition drifts past them)
+GRID = np.arange(13 * 4, 55 * 4) / 4
 from nsfg.utils import remove_spines
 from nsfg.utils import set_palette
 
@@ -103,14 +102,14 @@ decorate()
 ```{code-cell} ipython3
 def make_estimates(df):
     """Weighted Kaplan-Meier percent who have borne a child by age, per
-    cohort, with an 84% design-based interval; curves stop where fewer than
-    10 remain at risk. Parous women with no age at first birth are left out,
-    as drop_missing did."""
-    df = df.copy()
-    df["observed"] = df["parous"]
-    df["duration"] = np.where(df["parous"], df["agebaby1"], df["ager"])
-    est = Design(df).km("duration", "observed", GRID, by="birth_index")
-    return est[["fraction", "low", "high"]] * 100
+    cohort, with an 84% design-based interval. Parous women with no age at
+    first birth are left out, as drop_missing did. From 2015-2017 the dates are known only to the year, so each of 40
+    imputations draws a time inside each respondent's interval, and the draws
+    are combined by Rubin's rules (nsfg.intervals.design_curves). Curves stop
+    where the standard error becomes anomalous for the cohort."""
+    curves = design_curves(add_birth_bounds(df), conf=0.84, grid=GRID, rng=np.random.default_rng(17))
+    est = pd.concat(curves, names=["birth_index", "age"])
+    return est[["fraction", "low", "high"]]
 
 
 estimates = make_estimates(unweighted)

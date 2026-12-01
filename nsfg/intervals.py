@@ -89,6 +89,29 @@ def add_bounds(df, cycle_col="cycle"):
     return out
 
 
+def add_birth_bounds(df, cycle_col="cycle"):
+    """Add [lo, hi) bounds on age at first birth, as add_bounds does for marriage.
+
+    The time of interest is `agebaby1` for women who have had a child
+    (`parous`) and age at interview for everyone else, who are right-censored.
+    From cycle 10 both are completed years, so each is known only to the year:
+    [a, a + 1). Earlier cycles carry them to the month.
+
+    Adds `t_lo`, `t_hi` and `observed` (= parous).
+
+    returns: a copy of df
+    """
+    out = df.copy()
+    parous = out.parous.astype(bool)
+    coarse = out[cycle_col] >= COARSE_FROM_CYCLE
+    age = np.where(parous, out.agebaby1, out.ager)
+    out["t_lo"] = np.where(coarse, np.floor(age), age - MONTH / 2)
+    out["t_hi"] = np.where(coarse, np.floor(age) + 1.0, age + MONTH / 2)
+    out["t_lo"] = out.t_lo.clip(lower=0)
+    out["observed"] = parous
+    return out
+
+
 def impute_times(df, rng):
     """Draw one time uniformly inside each respondent's interval.
 

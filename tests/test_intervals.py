@@ -1,6 +1,7 @@
 """Tests for interval bounds and the imputation-based survival estimator."""
 
 import numpy as np
+import pytest
 import pandas as pd
 
 from nsfg.intervals import (
@@ -148,3 +149,24 @@ class TestDesignCurves:
         for g, curve in curves.items():
             np.testing.assert_allclose(curve["fraction"], 100 * k.loc[g, "fraction"].to_numpy(), rtol=1e-12)
             np.testing.assert_allclose(curve["sd"], 100 * k.loc[g, "se"].to_numpy(), rtol=1e-12)
+
+
+class TestBirthBounds:
+    """Age at first birth is completed years from cycle 10, month-resolution before."""
+
+    def test_coarse_cycle_spans_one_year(self):
+        from nsfg.intervals import add_birth_bounds
+
+        df = pd.DataFrame({"cycle": [11, 11], "parous": [True, False], "agebaby1": [23.0, np.nan], "ager": [30.0, 19.0]})
+        b = add_birth_bounds(df)
+        np.testing.assert_allclose(b.t_lo, [23.0, 19.0])
+        np.testing.assert_allclose(b.t_hi, [24.0, 20.0])
+        assert list(b.observed) == [True, False]
+
+    def test_fine_cycle_spans_one_month(self):
+        from nsfg.intervals import MONTH, add_birth_bounds
+
+        df = pd.DataFrame({"cycle": [7], "parous": [True], "agebaby1": [23.25], "ager": [30.5]})
+        b = add_birth_bounds(df)
+        assert b.t_hi.iloc[0] - b.t_lo.iloc[0] == pytest.approx(MONTH)
+        assert b.t_lo.iloc[0] < 23.25 < b.t_hi.iloc[0]

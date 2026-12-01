@@ -41,22 +41,11 @@ plt.rcParams["figure.figsize"] = [5, 3.7]
 
 ```{code-cell} ipython3
 from nsfg.utils import set_palette
-from nsfg.design import Design
+from nsfg.intervals import add_bounds, design_curves
 
-# ages at which the curves are estimated, monthly; built from whole months
-# so integer ages are exact (13 + 120/12 by repeated addition is 23.00000000000007,
-# just past the last respondents interviewed at 23, which drops that point)
-GRID = np.arange(13 * 12, 55 * 12) / 12
-
-
-def add_durations(df):
-    """observed: ever married; duration: age at first marriage, or age at
-    interview if not married. NaN for the married with no marriage date,
-    who are left out, as drop_missing did."""
-    df = df.copy()
-    df["observed"] = df["evrmarry"]
-    df["duration"] = np.where(df["evrmarry"], df["agemarry"], df["ager"])
-    return df
+# ages at which the curves are estimated, quarter years; built from whole
+# quarters so integer ages are exact (repeated addition drifts past them)
+GRID = np.arange(13 * 4, 55 * 4) / 4
 ```
 
 ## Age at first marriage, female respondents
@@ -116,9 +105,13 @@ decorate()
 ```{code-cell} ipython3
 def make_estimates(resp):
     """Weighted Kaplan-Meier percent married by age, per cohort, with an 84%
-    design-based interval; curves stop where fewer than 10 remain at risk."""
-    est = Design(add_durations(resp)).km("duration", "observed", GRID, by="birth_index")
-    return est[["fraction", "low", "high"]] * 100
+    design-based interval. From 2015-2017 the dates are known only to the year, so each of 40
+    imputations draws a time inside each respondent's interval, and the draws
+    are combined by Rubin's rules (nsfg.intervals.design_curves). Curves stop
+    where the standard error becomes anomalous for the cohort."""
+    curves = design_curves(add_bounds(resp), conf=0.84, grid=GRID, rng=np.random.default_rng(17))
+    est = pd.concat(curves, names=["birth_index", "age"])
+    return est[["fraction", "low", "high"]]
 
 
 estimates = make_estimates(resp)
