@@ -48,7 +48,9 @@ RECONSTRUCTED = ["2015-2017", "2017-2019", "2022-2023"]
 # What MarriageNSFG reads from pdt-nsfg: {our column: pdt-nsfg's name}. Each
 # pdt-nsfg name is one variable across releases, or one of its concepts
 # (interview_date, birth_date, first_marriage_date, age_at_interview), so a column is filled in
-# every release that has it. `design_weight` is each release's own weight.
+# every release that has it. `design_weight`, `design_strata` and `design_psu`
+# are each release's own weight, stratum and PSU; 1988 and 1995 publish no
+# stratum or PSU, so those are NaN there.
 # NAME:inap=0 means inapplicable counts as 0 (0 marriages for a woman never
 # married); refused and don't know stay NaN.
 FEMALE = {
@@ -56,6 +58,8 @@ FEMALE = {
     "cmbirth": "birth_date",
     "ageint": "age_at_interview",  # completed years, where NCHS publishes it
     "finalwgt": "design_weight",
+    "stratum": "design_strata",
+    "psu": "design_psu",
     # 1982 FMAR1MO, 1995-2013-2015 MARDAT01, not CMMARRHX (pdt-nsfg #7);
     # 1988 and 2015-2017 on are derived in read_female
     "cmmarrhx": "first_marriage_date",
@@ -111,6 +115,8 @@ MALE = {
     "cmbirth": "CMBIRTH",
     "ager": "AGER",
     "finalwgt": "design_weight",
+    "stratum": "design_strata",
+    "psu": "design_psu",
     "mardat01": "MARDAT01",
     "marend01": "MAREND01",
     "marrend4": "MARREND4",
@@ -179,9 +185,10 @@ def load_nsfg(table):
         (FEMALE, FEMALE_BY_RELEASE) if table == "female" else (MALE, MALE_BY_RELEASE)
     )
     wanted = _names(base, by_release)
-    # design_weight comes with design=True; NAME:inap=0 asks for NAME with
-    # inapplicable read as 0
-    names = [n.split(":")[0] for n in wanted if n != "design_weight"]
+    # the design columns come with design=True; NAME:inap=0 asks for NAME
+    # with inapplicable read as 0
+    design = {"design_weight", "design_strata", "design_psu"}
+    names = [n.split(":")[0] for n in wanted if n not in design]
     zeros = [n.split(":")[0] for n in wanted if n.endswith(":inap=0")]
     # Men's TIMESMAR and EVRCHILN are wanted both ways. Neither has an answer
     # of 0 in any release (checked on data-2026-11-30.2), so with inapplicable
