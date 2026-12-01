@@ -235,11 +235,7 @@ def read_fem_resp_1982():
     }
     df = read_pdt("1982", "female", columns)
 
-    # pdt-nsfg labels 9999 "Missing" but types it valid, so it is not NaN yet
-    df["agebaby1"] = df["agebaby1"].replace(9999, np.nan)
-    df["marend01"] = df["marend01"].replace(
-        [4, 5, 7, 8, 9], [1, 2, np.nan, np.nan, np.nan]
-    )
+    df["marend01"] = df["marend01"].replace([4, 5], [1, 2])
 
     # in fmarno, blank means never married, 0 means no formal marriages
     # we'll treat them the same
@@ -317,17 +313,11 @@ def read_fem_resp_1988():
     df.loc[df.cmdivorcx > 90000, "cmdivorcx"] -= 90000
     df.loc[df.cmstphsbx > 90000, "cmstphsbx"] -= 90000
 
-    invalid = [0, 9999]
-    df["agebaby1"] = df["agebaby1"].replace(invalid, np.nan)
-    df["cmintvw"] = df["cmintvw"].replace(invalid, np.nan)
-    df["cmbirth"] = df["cmbirth"].replace(invalid, np.nan)
-    df["firstcm"] = df["firstcm"].replace(invalid, np.nan)
-    df["currentcm"] = df["currentcm"].replace(invalid, np.nan)
-    df["cmdivorcx"] = df["cmdivorcx"].replace(invalid, np.nan)
-    df["cmstphsbx"] = df["cmstphsbx"].replace(invalid, np.nan)
-    df["marend01"] = df["marend01"].replace(
-        [1, 2, 3, 7, 8, 9], [3, 1, 2, np.nan, np.nan, np.nan]
-    )
+    # 0 is no such marriage. NCHS labels no code 0 in these dates and pdt-nsfg
+    # types it valid, so it is not NaN yet (reported to pdt-nsfg)
+    for col in ["firstcm", "currentcm", "cmdivorcx", "cmstphsbx"]:
+        df[col] = df[col].replace(0, np.nan)
+    df["marend01"] = df["marend01"].replace([1, 2, 3], [3, 1, 2])
 
     # make codes consistent with most recent cycles
     df["fmarital"] = df["fmarital"].replace([3, 4, 5, 6], [2, 3, 4, 5])
