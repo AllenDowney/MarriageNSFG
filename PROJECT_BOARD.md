@@ -8,7 +8,7 @@ Cycle 12 (2022–2023) is in, the history is purged, and the harmonized extracts
 
 Open:
 
-- Task 22: Read the NSFG through pdt-nsfg — in progress. Each table is one `pdt.load` request to pdt-nsfg's data release (now `data-2026-12-01.1`, toolkit v0.2.19), harmonized in one function, using pdt-nsfg's derived variables where it has them; cycle 13 (2024-2025) is in. Figures re-rendered with fonts installed (3cc06e6, then with cycle 13). Extracts published as release `data-2026-12-01.1` (from 8c02615: cycles 3-13, with `stratum` and `psu`). Remaining: pdt-nsfg #4's divorce and separation date concepts, #5 and #7.
+- Task 22: Read the NSFG through pdt-nsfg — in progress. Each table is one `pdt.load` request to pdt-nsfg's data release (now `data-2026-12-01.2`, toolkit v0.2.19), harmonized in one function, using pdt-nsfg's derived variables where it has them; cycle 13 (2024-2025) is in. Figures re-rendered with fonts installed (3cc06e6, then with cycle 13). Extracts published as release `data-2026-12-01.1` (from 8c02615: cycles 3-13, with `stratum` and `psu`). pdt-nsfg's #4, #5 and #7 are in (data-2026-12-01.2); remaining: a workaround for pdt-nsfg #8.
 - Task 18: Age at marriage is interval-censored from cycle 10 — done (2026-12-01). Published curves and both survival notebooks impute dates inside each respondent's interval, with design-based errors combined by Rubin's rules (`design_curves`).
 - Task 16: Weighted analysis instead of bootstrap resampling — done (2026-12-01); extracts published as `data-2026-12-01.1`. Estimates are weighted with design-based intervals (`nsfg/design.py`), tested against R's survey package; bands are 1.2–1.9x the bootstrap's, which understated them.
 - Task 17: Clean up `stop` cells and dead code so every notebook executes end to end — done (2026-12-01). Every notebook runs clean, and `make execute` fails if one doesn't.
@@ -1117,5 +1117,18 @@ Published the extracts as release `data-2026-12-01`, built at 1326204 from pdt-n
 - 6564835: everything re-run on 1982-2025, with `marriage_by_cohort_{sex}_comparison.png`: the previous estimates (437fb76, kept in `figures/previous/`) in gray under the new ones. Matched by age, women's estimates differ by under a point at 98.6% of ages (largest 2.5, 1980s at 42); men's up to 2.9 at the young end. The 1990s cohort now reaches 35 (women 62.5% married, 90% interval 58.4-66.6) and 34 (men 57.3%, 52.8-61.8).
 - cf994bb, then Allen's revisions: post `jb/marriage_2024_2025.md` announcing the results; Allen is posting it on his blog (2026-12-01).
 
-Waiting on: pdt-nsfg #4 (divorce and separation date concepts), #5, #7.
+### pdt-nsfg data-2026-12-01.2 (2026-12-01)
+
+pdt-nsfg closed #4, #5 and #7 in this release. The pin moves to it, and its concepts replace what was left of the by-release maps:
+
+- Women: `first_divorce_date` and `first_separation_date` replace `FEMALE_BY_RELEASE`'s 1982-1995 divorce and separation variables. What remains there is 1982's MARITAL for `rmarital`, an analysis choice.
+- Men: `interview_date`, `birth_date`, `number_of_marriages` (TIMESMAR in 2002, then FMARNO), `number_of_biological_children` (EVRCHILN, BIOKIDS, NUMBIOKID) and `MAREND01_H` (2002's MARREND4 recoded) replace `MALE_BY_RELEASE`, now empty, and the 2002 MARREND4 recode in `read_male`.
+- #7 was documentation only: `first_marriage_date`'s note now says why it uses MARDAT01 rather than CMMARRHX, and gives our counts.
+- Men's `mardat01` stays plain MARDAT01: the male `first_marriage_date`, like the female one, leaves out the releases where MARDAT01 is a year, and `_dates_and_ages` reconstructs those.
+
+Both frames are hash-identical to the `.1` build (women 3603937052852157259, men 17017066458015604105), so the published extracts stand.
+
+Found on the way, filed as pdt-nsfg #8: `missing_by` on a concept also applies to its member variables asked for by name in the same request. With `number_of_marriages` read with inapplicable as 0, the plain TIMESMAR column came back with 3,174 zeros in 2002 where it had been missing; EVRCHILN the same. `load_nsfg` masks those zeros back (neither variable has a real 0), with a comment, until #8 is fixed. That replaces the old "wanted both ways" masking, which did the same thing for the by-release requests.
+
+Waiting on: pdt-nsfg #8.
 

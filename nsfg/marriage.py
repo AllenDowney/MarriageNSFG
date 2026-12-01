@@ -48,8 +48,8 @@ RECONSTRUCTED = ["2015-2017", "2017-2019", "2022-2023", "2024-2025"]
 
 # What MarriageNSFG reads from pdt-nsfg: {our column: pdt-nsfg's name}. Each
 # pdt-nsfg name is one variable across releases, or one of its concepts
-# (interview_date, birth_date, first_marriage_date, age_at_interview), so a column is filled in
-# every release that has it. `design_weight`, `design_strata` and `design_psu`
+# (interview_date, birth_date, age_at_interview, first_marriage_date,
+# first_divorce_date, ...), so a column is filled in every release that has it. `design_weight`, `design_strata` and `design_psu`
 # are each release's own weight, stratum and PSU; 1988 and 1995 publish no
 # stratum or PSU, so those are NaN there.
 # NAME:inap=0 means inapplicable counts as 0 (0 marriages for a woman never
@@ -62,7 +62,8 @@ FEMALE = {
     "stratum": "design_strata",
     "psu": "design_psu",
     # 1982 FMAR1MO, 1988 pdt-nsfg's FIRST_MARRIAGE_CM_H, 1995-2013-2015
-    # MARDAT01, not CMMARRHX (pdt-nsfg #7); 2015-2017 on derived in read_female
+    # MARDAT01, not CMMARRHX (the concept's note says why and what differs);
+    # 2015-2017 on derived in read_female
     "cmmarrhx": "first_marriage_date",
     "mardat01": "MARDAT01",
     # pdt-nsfg's derived variables, every release: 1982 and 1988 recoded
@@ -70,7 +71,9 @@ FEMALE = {
     "marend01": "MAREND01_H",  # 1 divorced or annulled, 2 separated, 3 widowed
     "mardis01": "MARDIS01",
     "mar1diss": "MAR1DISS",
-    "cmdivorcx": "CMDIVORCX",
+    # 1982 F21_1CM_H and 1988 F26M1MO_H (decoded), 1995 DIVDATH1, 2002-2013-2015
+    # CMDIVORCX; from 2015-2017 derived from MARDIS01 in read_female
+    "cmdivorcx": "first_divorce_date",
     "fmarno": "FMARNO:inap=0",
     "fmarital": "FMARITAL",
     "rmarital": "RMARITAL",
@@ -94,36 +97,35 @@ FEMALE = {
     "educat": "EDUCAT",
     "ftfmode": "FTFMODE",
     "mar2p": "MAR2P",
+    # when the first husband and R stopped living together, 1982-1995
+    "cmstphsbx": "first_separation_date",
 }
 
 # Where an earlier release asks the same thing under a variable of its own,
 # this analysis takes that variable: {our column: {release: pdt-nsfg's name}}.
-# The codes are made the same as later releases' in read_female. These are
-# survey facts pdt-nsfg should supply as concepts (pdt-nsfg #4).
+# The codes are made the same as later releases' in read_female.
 FEMALE_BY_RELEASE = {
-    # date of divorce from the first husband; 1982 and 1988 with pdt-nsfg's
-    # month-unknown dates decoded
-    "cmdivorcx": {"1982": "F21_1CM_H", "1988": "F26M1MO_H", "1995": "DIVDATH1"},
-    # date the first husband and R stopped living together
-    "cmstphsbx": {"1982": "F22_1CM_H", "1988": "F27M1MO_H", "1995": "WNSTPH1"},
     # 1982's marital status
     "rmarital": {"1982": "MARITAL"},
 }
 
 MALE = {
-    "cmintvw": "CMINTVW",
-    "cmbirth": "CMBIRTH",
+    "cmintvw": "interview_date",
+    "cmbirth": "birth_date",
     "ager": "AGER",
     "finalwgt": "design_weight",
     "stratum": "design_strata",
     "psu": "design_psu",
+    # a century month through 2013-2015, then a year; first_marriage_date
+    # leaves out the years
     "mardat01": "MARDAT01",
-    "marend01": "MAREND01",
+    # pdt-nsfg's derived variable: 2002's MARREND4 recoded
+    "marend01": "MAREND01_H",  # 1 divorced or annulled, 2 separated, 3 widowed
     "marrend4": "MARREND4",
     "mar1diss": "MAR1DISS",
     "cmdivw": "CMDIVW",
     "evrmarry": "EVRMARRY",
-    "fmarno": "FMARNO:inap=0",
+    "fmarno": "number_of_marriages:inap=0",  # TIMESMAR in 2002, then FMARNO
     "timesmar": "TIMESMAR",
     "fmarital": "FMARITAL",
     "rmarital": "RMARITAL",
@@ -136,26 +138,11 @@ MALE = {
     "everoper": "EVEROPER",
     "hieduc": "HIEDUC",
     "ftfmode": "FTFMODE",
+    # EVRCHILN, then BIOKIDS, then NUMBIOKID; a man not asked has none
+    "numbiokid": "number_of_biological_children:inap=0",
 }
 
-# The same for men, until pdt-nsfg declares male concepts (pdt-nsfg #5)
-MALE_BY_RELEASE = {
-    # number of marriages; 2002 asks TIMESMAR
-    "fmarno": {"2002": "TIMESMAR:inap=0"},
-    # how the first marriage ended; 2002's codes differ
-    "marend01": {"2002": "MARREND4"},
-    # number of biological children; a man not asked has none
-    "numbiokid": {
-        "2002": "EVRCHILN:inap=0",
-        "2006-2010": "EVRCHILN:inap=0",
-        "2011-2013": "BIOKIDS",
-        "2013-2015": "BIOKIDS",
-        "2015-2017": "BIOKIDS",
-        "2017-2019": "BIOKIDS",
-        "2022-2023": "NUMBIOKID:inap=0",
-        "2024-2025": "NUMBIOKID:inap=0",
-    },
-}
+MALE_BY_RELEASE = {}
 
 
 def _names(base, by_release):
@@ -191,11 +178,6 @@ def load_nsfg(table):
     design = {"design_weight", "design_strata", "design_psu"}
     names = [n.split(":")[0] for n in wanted if n not in design]
     zeros = [n.split(":")[0] for n in wanted if n.endswith(":inap=0")]
-    # Men's TIMESMAR and EVRCHILN are wanted both ways. Neither has an answer
-    # of 0 in any release (checked on data-2026-11-30.2), so with inapplicable
-    # read as 0, a 0 is exactly where the plain variable is missing.
-    both = set(zeros) & {n for n in wanted if ":" not in n}
-    assert both <= {"TIMESMAR", "EVRCHILN"}, f"check {both} has no real 0"
     frame = load(
         PDT_NSFG_REPO,
         list(dict.fromkeys(names)),
@@ -206,9 +188,15 @@ def load_nsfg(table):
         missing_by={name: {"inap": 0} for name in zeros},
     ).data
     for name in zeros:
-        frame[name + ":inap=0"] = frame[name] if name in both else frame.pop(name)
-    for name in both:
-        frame[name] = frame[name].mask(frame[name] == 0)
+        frame[name + ":inap=0"] = frame.pop(name)
+    # Workaround for pdt-nsfg #8: missing_by on a concept also applies to its
+    # member variables asked for by name, so men's plain TIMESMAR and
+    # EVRCHILN come back with inapplicable as 0. Neither has a real 0 in any
+    # release (checked on data-2026-12-01.2), so a 0 is exactly an inapplicable.
+    leaks = {"TIMESMAR": "number_of_marriages", "EVRCHILN": "number_of_biological_children"}
+    for name, concept in leaks.items():
+        if name in frame and concept in zeros:
+            frame[name] = frame[name].mask(frame[name] == 0)
     for col in frame.columns.drop("release"):
         frame[col] = frame[col].astype("Float64").astype(float)
     empty = [n for n in wanted if frame[n].isna().all()]
@@ -358,11 +346,6 @@ def read_male():
     frame = load_nsfg("male")
     release = frame["release"]
     df = _select(frame, MALE, MALE_BY_RELEASE)
-
-    # MARREND4 (2002): 1 widowed, 2 and 3 divorced or annulled, 4 separated
-    df.loc[release == "2002", "marend01"] = df.marend01.replace(
-        {1: 3, 2: 1, 3: 1, 4: 2}
-    )
 
     _education(df, release)
     df["evrmarry"] = df.evrmarry == 1
