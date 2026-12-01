@@ -9,7 +9,7 @@ help:
 	@echo "make env         create the environment (mamba)"
 	@echo "make env-update  update it from environment.yml"
 	@echo "make install     install the nsfg package in editable mode"
-	@echo "make data        rebuild the harmonized data from pdt-nsfg"
+	@echo "make data        rebuild the harmonized data from pdt-nsfg's data release"
 	@echo "make notebooks   .md -> .ipynb"
 	@echo "make markdown    .ipynb -> .md (after editing in Jupyter)"
 	@echo "make execute     run every notebook in place"
@@ -56,7 +56,7 @@ execute: notebooks
 	    || echo "FAILED TO RUN"; \
 	done
 
-## clean_nsfg is the hub: it reads pdt-nsfg (nsfg.paths.PDT_NSFG) and writes data/interim
+## clean_nsfg is the hub: it reads pdt-nsfg's data release (nsfg.paths) and writes data/interim
 data:
 	jupytext --to ipynb --update -o $(NB_DIR)/clean_nsfg.ipynb $(NB_DIR)/clean_nsfg.md
 	jupyter nbconvert --execute --inplace $(NB_DIR)/clean_nsfg.ipynb
@@ -90,7 +90,7 @@ tests:
 	pytest -q
 
 ## Per-cycle counts, reconstructed-age feasibility, cross-cycle continuity.
-## Needs pdt-nsfg's data.
+## Reads pdt-nsfg's data release.
 validate:
 	python -m nsfg.validate
 
