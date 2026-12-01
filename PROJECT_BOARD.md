@@ -9,7 +9,7 @@ Cycle 12 (2022–2023) is in, the history is purged, and the harmonized extracts
 Open:
 
 - Task 22: Read the NSFG through pdt-nsfg — in progress. Each table is one `pdt.load` request to pdt-nsfg's data release (now `data-2026-12-01.1`, toolkit v0.2.19), harmonized in one function, using pdt-nsfg's derived variables where it has them; cycle 13 (2024-2025) is in. Figures re-rendered with fonts installed (3cc06e6, then with cycle 13). Extracts published as release `data-2026-12-01.1` (from 8c02615: cycles 3-13, with `stratum` and `psu`). Remaining: pdt-nsfg #4's divorce and separation date concepts, #5 and #7.
-- Task 18: Age at marriage is interval-censored from cycle 10 — reframed; `nsfg/intervals.py` written, estimator choice open.
+- Task 18: Age at marriage is interval-censored from cycle 10 — done (2026-12-01). Published curves and both survival notebooks impute dates inside each respondent's interval, with design-based errors combined by Rubin's rules (`design_curves`).
 - Task 16: Weighted analysis instead of bootstrap resampling — done (2026-12-01); extracts published as `data-2026-12-01.1`. Estimates are weighted with design-based intervals (`nsfg/design.py`), tested against R's survey package; bands are 1.2–1.9x the bootstrap's, which understated them.
 - Task 17: Clean up `stop` cells and dead code so every notebook executes end to end — done (2026-12-01). Every notebook runs clean, and `make execute` fails if one doesn't.
 - Task 10: Consolidated codebook metadata — not started, and probably superseded by pdt-nsfg's metadata once Task 22 is done.
@@ -899,184 +899,27 @@ Status: done (2026-12-01).
 
 ## Task 18: Age at marriage is interval-censored from cycle 10, not exactly observed
 
-**Status:** Reframed 2026-09-20 after looking at the data structure. The tail
-spiking is a symptom; the cause is that the pipeline asserts precision the data
-does not have.
+Status: done (2026-12-01, Task 16's 781bf16 and 7feaae8).
 
-### What the files actually contain
+### The problem
 
-From cycle 10 the public-use files stopped publishing century-month dates. What
-survives is the **year** of first marriage (`mardat01`) and the **integer** age
-at interview (`ager`). The readers rebuild century months by taking midpoints:
-`cmbirth = cmintvw - ager*12 - 6` and `cmmarrhx = (mardat01 - 1900)*12 + 6`.
+From cycle 10 the public-use files publish the year of first marriage (`mardat01`) and age at interview in whole years (`ager`), not century-month dates; `AGEBABY1` is whole years too. The readers rebuild dates from midpoints, which is the right point estimate but not an exactly observed time: age at first marriage is known only to within about two years, age at first birth and age at interview to within one. Treated as exact, every censored respondent lands on one of a dozen ages, the risk set falls off a cliff at each (for the 1990s cohort, 97 censored at exactly 32, the risk set falling from 131 to 34), and the tails step and spike. `min_at_risk` hid this without fixing it.
 
-The midpoint is the right point estimate. Treating the result as an exactly
-observed time is not. Measured on the extract:
+### What the comparison showed (2026-09-20)
 
-| | cycles 3–9 | cycles 10–12 |
-|---|---|---|
-| distinct `cmmarrhx` values | 334–371 | **34–38** |
-| interval width, married | 1 month | **2 years** |
-| interval width, censored | 1 month | **1 year** |
+- Turnbull's NPMLE (`lifelines` interval censoring) is the textbook estimator but no answer here: on the 2000s cohort it jumps to 100% at the exhausted tail, like Kaplan-Meier, and it ran past five minutes on the 1980s cohort (n=16,169).
+- Multiple imputation, a uniform draw inside each interval per replicate, works because of the spread across draws: five draws on the 2000s cohort ended at 100%, 17%, 13%, 12% and 11%, the honest answer that the data can't say at that age. Where there is data the imputation spread is a fraction of a point.
+- So the stopping rule is the spread: report the curve where draws agree (`_stable_slice`: anomalous for the cohort and above an absolute floor).
 
-Both endpoints are year-resolution, so age at first marriage is known only to
-within about two years. The pipeline currently reports it to the month.
+### Resolution
 
-### Why that produces the spiking tails
-
-Every censored respondent in a coarse cycle lands on one of a dozen integer
-ages. For the 1990s cohort, **97 people are censored at age 32.000000 exactly**
-and the risk set falls from 131 to 34; each later marriage then moves the curve
-~1.3 points instead of ~0.1. `min_at_risk` hides this, it does not fix it.
-
-### The defensible approach
-
-`nsfg/intervals.py` computes what is actually known — `[t_lo, t_hi)` per
-respondent — and supports two estimators that respect it:
-
-- **Multiple imputation.** Draw a time uniformly inside each interval, refit,
-  repeat. The discretization uncertainty shows up as spread across replicates
-  instead of being hidden by the midpoint. This is Allen's jitter suggestion,
-  generalized: it applies to the event times as well as the censoring times, and
-  the replicate spread is a usable uncertainty estimate.
-- **Turnbull's NPMLE** (`lifelines.KaplanMeierFitter.fit_interval_censoring`),
-  the textbook estimator for interval-censored data. No imputation, no
-  arbitrary draw.
-
-Cycles 3–9 have month-wide intervals, so both reduce to ordinary Kaplan-Meier
-there — the change is confined to the cycles that lost their dates.
-
-Validated: 100% of the current `agemarry` and `ager` point estimates fall inside
-the derived intervals, so the bounds are consistent with the existing convention
-while being honest about its precision.
-
-### On the tail specifically
-
-No estimator invents data. For the youngest cohorts there is genuinely nothing
-beyond the oldest age observed, and the honest presentation is to stop the curve
-where the data stops and to widen the interval as the risk set thins. What the
-interval-aware estimators add is that the *reported uncertainty* reflects the
-coarse dates, rather than a curve that looks precise and steps in blocks.
-
-### What the comparison showed
-
-**Turnbull is not the answer, for two reasons.**
-
-It does not fix the tail. On the 2000s cohort it reads 12.88% at age 23.2 and
-then jumps to **100%** — the same degeneracy as Kaplan-Meier. When the risk set
-empties, the NPMLE puts all remaining mass in the last interval. Being the
-correct estimator for interval-censored data does not make it robust at an
-exhausted tail.
-
-It does not scale. 1.1s on the 2000s cohort (n=2,140), but it ran over five
-minutes on the 1980s (n=16,169) without finishing. That rules it out inside a
-bootstrap.
-
-**Multiple imputation is better, and not because it smooths.** Individual
-replicates still spike. What matters is the spread *across* replicates. Five
-draws on the 2000s cohort gave final estimates of 100.00%, 16.86%, 13.16%,
-11.54% and 10.58% — a 90-point spread, because at that age the answer turns on
-whether one person's imputed marriage date falls before or after their imputed
-censoring date. A single midpoint draw would have reported one of those numbers
-with no warning.
-
-### The rule that came out of it
-
-`survival_curve()` fits a curve to each of N draws and reports the mean,
-truncated at the last age where the across-draw standard deviation is below a
-stated threshold. That replaces the arbitrary `min_at_risk` floor with a
-criterion that states itself: report the curve where repeated imputations agree.
-
-Imputation uncertainty turns out to be negligible wherever there is data:
-
-| cohort | n | married | stable to | estimate | max sd |
-|---|---|---|---|---|---|
-| 1930s | 325 | 310 | 45.0 | 95.4 | 0.5 |
-| 1950s | 10,613 | 8,649 | 45.5 | 88.6 | 0.1 |
-| 1970s | 17,403 | 9,827 | 45.8 | 77.5 | 0.1 |
-| 1980s | 16,169 | 6,494 | 43.8 | 72.5 | 1.1 |
-| 1990s | 10,232 | 1,473 | 33.8 | 56.8 | 1.5 |
-| **2000s** | 2,140 | **26** | **23.2** | **8.9** | **8.6** |
-
-The rule barely touches the well-observed cohorts and bites only where it should.
-
-### Scope
-
-- [x] Compare current / imputed / Turnbull on the affected cohorts
-- [x] Implement `survival_curve()` with the spread-based stopping rule
-- [ ] Decide whether it becomes the published estimator
-- [ ] Nest imputation inside the bootstrap so sampling and discretization
-      uncertainty are combined, not confused
-- [ ] Replace `min_at_risk` truncation with a rule tied to the reported interval
-- [ ] Re-examine the male readers, which overwrite `ager` with `int + 0.5` and so
-      lump at a different offset
-- [ ] State the change wherever a recent-cohort estimate is published
-
-### Superseded framing
-
-**Status:** Diagnosed 2026-09-20, not fixed. Affects published figures.
-
-**Symptom:** the tails of the cohort survival curves spike in the most recent
-generations, even after `make_kmf_map` gained a `min_at_risk` floor (Task 14).
-
-**Cause.** In the Kaplan-Meier setup, `duration` is `agemarry` for the married
-and `ager` for the censored. Those two have very different resolution:
-
-| | distinct values | whole numbers |
-|---|---|---|
-| `agemarry`, any cycle | ~300 | 3–9% |
-| `ager`, cycles ≤9 | 362 | 8% |
-| **`ager`, cycles 11–12** | **36** | **100%** |
-
-`agemarry` comes from century-month arithmetic, so it is fine-grained. But from
-cycle 10 the readers keep the **raw integer** `ager` (they bypass `clean_resp`,
-which is what used to overwrite it with an exact fractional age). So every
-censored observation in the three most recent cycles lands on one of a dozen
-integer ages.
-
-For the 1990s birth cohort, the censored rows split like this:
-
-| cycle | censored | distinct `ager` |
-|---|---|---|
-| 7–9 | 1,553 / 1,476 / 1,751 | 63 / 102 / 126 |
-| **10–12** | **1,438 / 1,475 / 1,066** | **12 each** |
-
-The effect on the curve is stark. At age **32.000000** exactly, **97 people are
-censored at once** and the risk set falls from 131 to 34. Every subsequent
-marriage then moves the curve ~1.3 points instead of ~0.1.
-
-**Proposed fix, and why it is not cosmetic.** The reported integer age is the
-*floor* of the true age, which is uniform within the year — the same fact that
-justifies the `-6` midpoint in `cmbirth` (Task 14). So the principled
-reconstruction is `ager + U(0, 1)` for the cycles where it is an integer.
-
-Doing it **after resampling**, so each bootstrap draw gets its own jitter, is
-better than a single fixed draw: the uncertainty from the coarse age then shows
-up in the confidence intervals instead of being frozen into an arbitrary choice.
-
-A first test on the 1990s cohort reduced the censoring lumps and moved the final
-estimate from **62.15% to 55.39%** married. That is a large change, and in the
-expected direction: censoring people half a year too early makes them leave the
-risk set before marriages they may have had, which inflates the estimated
-fraction married. Like Task 14, this is a correction rather than a regression —
-but it changes published numbers and needs deciding deliberately.
-
-### Scope
-
-- [ ] Decide where the jitter belongs — `resample_by_cycle`, or an explicit step
-      in the notebooks so it is visible
-- [ ] Apply `ager + U(0,1)` only where `ager` is genuinely integer (cycles ≥10);
-      earlier cycles already carry month-level resolution
-- [ ] Confirm the male readers separately — they overwrite `ager` with
-      `int + 0.5`, which is constant rather than integer, and so lumps just as
-      badly at a different offset
-- [ ] Re-run the cohort curves and quantify the shift for every cohort, not just
-      the 1990s
-- [ ] Decide whether `min_at_risk` can be relaxed once the lumping is gone
-- [ ] State the change wherever a recent-cohort survival estimate is published
+- `nsfg/intervals.design_curves` (Task 16) is the estimator: 40 imputations inside each respondent's interval, each a weighted Kaplan-Meier curve with design-based variance, combined by Rubin's rules, so sampling and date uncertainty are combined rather than confused (this replaces the plan to nest imputation inside the bootstrap). `_stable_slice` on the total standard error replaces `min_at_risk`. `scripts/estimate_marriage.py` uses it for the published cohort curves.
+- 7feaae8: `marriage_lifelines` and `agebaby_lifelines` use it too, with `add_bounds` for marriage and a new `add_birth_bounds` for first births. Every reconstructed point estimate lies inside its interval. The year-sized steps are gone: the 2000s first-birth curve no longer jumps from 14.5% to 30.6% at exactly 23, nor the 2000s marriage curve from 6% to 29% at 22.
+- Men: the readers no longer write `ager` as `int + 0.5`; since Task 22 it is the published integer in cycles 10-13, as for women, and `add_bounds` floors it either way.
+- Stated where published: the 2024-2025 post's caveats describe the coarse dates and the imputation.
+- Unused after this: `intervals.survival_curve` (tests only), `intervals.turnbull`, `utils.make_kmf_map`. `bootstrap_curve` and `resample_by_cycle` stay, for comparison with the earlier estimates.
 
 ---
-
 ## Task 19: Delete the pre-purge backup
 
 **Status:** Done (2026-11-10). Verified to hold nothing unique, then deleted.
