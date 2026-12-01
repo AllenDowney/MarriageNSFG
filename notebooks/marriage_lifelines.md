@@ -23,6 +23,10 @@ import pandas as pd
 
 from nsfg.paths import raw, interim, FIGURES
 import numpy as np
+
+# resampling draws from numpy's global generator; seeded so a re-run
+# reproduces the same estimates and figures
+np.random.seed(17)
 import matplotlib.pyplot as plt
 import seaborn as sns
 
