@@ -33,9 +33,6 @@ def value_counts(series, **options):
 # `interview_date` and `birth_date` are pdt-nsfg's concepts, each release's own
 # variable for that date. NAME:inap=0 means inapplicable counts as 0 (a man not
 # asked how many children he has has none); refused and don't know stay NaN.
-#
-# Don't ask for a concept and the variable it resolves to in the same table:
-# pdt-nsfg returns the variable all null (pdt-nsfg issue #2). load_nsfg checks.
 COLUMNS = {
     "female": {
         "1982": {
@@ -467,7 +464,7 @@ def load_nsfg(table):
         for name in zeros:
             frame[name + ":inap=0"] = filled[name].to_numpy()
     empty = [n for n in wanted if frame[n].isna().all()]
-    assert not empty, f"pdt-nsfg returned no values for {empty} (pdt-nsfg issue #2?)"
+    assert not empty, f"pdt-nsfg returned no values for {empty}"
     return frame
 
 
@@ -685,10 +682,6 @@ def read_fem_resp_1988():
     df.loc[df.cmdivorcx > 90000, "cmdivorcx"] -= 90000
     df.loc[df.cmstphsbx > 90000, "cmstphsbx"] -= 90000
 
-    # 0 is no such marriage. NCHS labels no code 0 in these dates and pdt-nsfg
-    # types it valid, so it is not NaN yet (pdt-nsfg issue #1)
-    for col in ["firstcm", "currentcm", "cmdivorcx", "cmstphsbx"]:
-        df[col] = df[col].replace(0, np.nan)
     df["marend01"] = df["marend01"].replace([1, 2, 3], [3, 1, 2])
 
     # make codes consistent with most recent cycles
