@@ -10,8 +10,8 @@ Open:
 
 - Task 22: Read the NSFG through pdt-nsfg — in progress. The readers read pdt-nsfg's data release `data-2026-11-30.1` through `pdt.load`, so a clone needs no pdt-nsfg checkout; outputs checked against the f30073b baseline and the notebooks re-executed (2026-11-30). Since then each table is read from pdt-nsfg in one request and harmonized in one function (phase 2, below), with `caseid` throughout. Extracts republished as release `data-2026-12-01` (2026-12-01, from 1326204). Remaining: the figures, and pdt-nsfg #4–#7. The notebooks that resample are now seeded (7f5b61f), so two runs give byte-identical figures; but the notebooks ask for PT Sans (`fonts-paratype`) and `nsfg.style` for Roboto, neither is installed on this machine, and matplotlib falls back to DejaVu Sans, so `figures/` keeps the old renders until the fonts are installed. conda-forge's `font-ttf-roboto` installs into the env's `fonts/`, which matplotlib's fontconfig lookup does not search.
 - Task 18: Age at marriage is interval-censored from cycle 10 — reframed; `nsfg/intervals.py` written, estimator choice open.
-- Task 16: Weighted analysis instead of bootstrap resampling, where the CIs allow it — not started.
-- Task 17: Clean up `stop` cells and dead code so every notebook executes end to end — not started. `fertility` has 3 known errors.
+- Task 16: Weighted analysis instead of bootstrap resampling — done in code (2026-12-01); the extracts release and the blog post's method text wait on Allen. Estimates are weighted with design-based intervals (`nsfg/design.py`), tested against R's survey package; bands are 1.2–1.9x the bootstrap's, which understated them.
+- Task 17: Clean up `stop` cells and dead code so every notebook executes end to end — not started. `fertility` has 2 known errors (the `stop` and the cell after it); Task 16 fixed a third.
 - Task 10: Consolidated codebook metadata — not started, and probably superseded by pdt-nsfg's metadata once Task 22 is done.
 
 Done:
@@ -850,55 +850,39 @@ today: it was work in progress, and the notebook and the pipeline drifted apart.
 
 ## Task 16: Replace bootstrap resampling with weighted analysis where the CIs allow it
 
-**Status:** Not started.
+Status: done in code (2026-12-01, 2d0b105 to 781bf16). Waiting on Allen: a new extracts release with `stratum` and `psu`, and the method text in `jb/agentic_data_science.md`.
 
-**Context:** The analysis notebooks are slow, and the cost is concentrated in one
-pattern — 101 bootstrap resamples per figure:
+The resampling did two jobs: applying the weights, and producing intervals. Weighted point estimates replace the first exactly; for the second, the bootstrap was not the conservative choice it looked like. Drawing respondents in proportion to their weight and then averaging gives a spread based on the raw sample size, so it misses the precision lost to unequal weights, and it ignores the clustered design entirely. Its bands were too narrow.
 
-```python
-tables = [make_table(resample_by_cycle(df), "intent_yes") * 100 for i in range(101)]
-```
+### What replaced it
 
-`fertility.ipynb` and `intent.ipynb` each do this a dozen times, which is why they
-take minutes rather than seconds. The resampling is doing two jobs at once:
-applying the sampling weights, and producing confidence intervals.
+- The extracts carry each cycle's `stratum` and `psu` from pdt-nsfg's `design_strata` and `design_psu` (2d0b105). NCHS publishes neither for 1988 or 1995, so they are NaN there.
+- `nsfg/design.py`: `Design(df).mean(var, by)`, `.difference(var1, var2, by)` for two answers from the same respondents, `.km(duration, observed, grid, by)` for weighted Kaplan-Meier curves, and `independent_difference` for women against men. Weights are scaled to average 1 within each cycle, as `resample_by_cycle` implied. Variances are Taylor-linearized over strata (unique by cycle) and PSUs; a single-PSU stratum is centered at the grand mean, as R's `lonely.psu = "adjust"`. The curves' variance uses the Kaplan-Meier influence function.
+- 1988 and 1995: respondents are their own PSUs, and that part of the variance is multiplied by the ratio of design variance to respondents-as-PSUs variance measured on the designed cycles for the same statistic (0.96 for women's intent, 1.09 for parity: stratification gains roughly offset clustering).
+- `nsfg/intervals.design_curves` for the published cohort curves: 40 imputations of the coarse dates, each a weighted curve with its design variance, combined by Rubin's rules, 90% intervals, the same stopping rule fed the total standard error. `scripts/estimate_marriage.py --method bootstrap` keeps the old estimate for comparison; `resample_by_cycle` and `bootstrap_curve` remain.
 
-**The first job has a direct replacement.** `lifelines` supports sample weights —
-`KaplanMeierFitter.fit(..., weights=...)` and `CoxPHFitter.fit(..., weights_col=...)`.
-`utils.make_kmf_map` currently calls `kmf.fit(group['duration'], group['observed'])`
-with no weights at all, so the weighting exists *only* in the resampling. Passing
-`finalwgt` directly would give weighted point estimates without any resampling.
+### Checks
 
-**The second job needs care, and is the reason to be careful here.** lifelines
-treats `weights` as *frequency* weights — as if a respondent with weight 5000
-were 5000 observations. Point estimates come out right; confidence intervals come
-out far too narrow, because the effective sample size is much smaller than the sum
-of the weights.
+- Means and standard errors match R's survey package to 1e-12 on a synthetic sample with a single-PSU stratum, and on the real data, 63 cells, to machine precision (`tests/test_design.py`).
+- R's `svykm(se = TRUE)` estimates exp(-cumulative hazard), not the product limit, so it can't check the curves directly; `km(_breslow=True)` matches it to 1e-12. The product limit matches lifelines' weighted fit, and its standard error equals `mean`'s exactly wherever nobody is censored, on real cohorts and in the tests. `svykm` with standard errors builds a respondents-by-event-times matrix; on the full sample it used 18 GB and was killed (2026-12-01), so run it on one small group at most.
+- `design_curves` with zero-width intervals reduces to `Design.km` (`tests/test_intervals.py`).
+- Weighted estimates agree with the resamples' mean, cell by cell; the plotted median of 101 resamples wandered in small cells (want minus intent, 1950s at 21: 7.35 against the old figure's 11).
 
-This repo already has the right pattern for that. `utils.estimate_proportion`
-computes a weighted proportion with a Wilson interval **adjusted by effective
-sample size**, and commit `41a605e` ("Validation showing both ways of computing
-CIs") records an earlier comparison. The same correction applied to the survival
-curves is what would make the swap safe.
+### Effects
 
-### Scope
+- Bands: tables 1.3–1.4x the bootstrap's width, survival curves 1.3–1.9x, the published cohort curves 1.2–1.7x.
+- The published cohort curves: estimates within 0.5 points everywhere. Married by 25 moves at most 0.5 (men 1950s, 41.57 to 42.08) and 0.31 (women 1960s, 54.22 to 53.91), mostly because `bootstrap_curve` interpolated between the curve's steps where the new code reads the step. Curves end where the larger standard error trips the stopping rule: women 2000s at 21.25 (was 22.5), men 1990s at 31.5 (was 32.25), women 1990s at 33 (was 32.25). The 1930s women's peak in the stopping diagram is now about 2.35x near 21; the post says 2.2x near 20.
+- Want-minus-intent differences now account for both answers coming from the same respondents; the old code resampled them independently.
+- Cells with fewer than 10 respondents are dropped (two per table, of 1 to 6 respondents). Cells just above that are still fragile: want minus intent for the 2000s at 24 rests on 32 women and one or two discordant answers, and its design standard error (0.73) is smaller than the bootstrap's (1.54). Neither is reliable there.
+- The survival notebooks' grid was `np.arange(13, 55, 1/12)`, whose 23 is 23.00000000000007, just past respondents interviewed at exactly 23, so the last point was cut. Whole months divided by 12 hit integer ages exactly. The 2000s first-birth curve jumps from 14.5% to 30.6% at 23 on one birth among 25 at risk (84% interval 12% to 49%); a band at a single last point has no width, so the figure shows the jump without its uncertainty.
+- `fertility`'s surgical sterilization figure no longer raises `KeyError 37`.
+- Run times: `intent` 11 s, `fertility` 15 s, `marriage_lifelines` 7 s, `agebaby_lifelines` 6 s, `make estimates` 24 s.
 
-- [ ] Pass `finalwgt` into `KaplanMeierFitter.fit` in `utils.make_kmf_map`
-- [ ] Verify weighted point estimates match the resampled means, curve by curve
-- [ ] Work out the CI story: effective sample size as in `estimate_proportion`, or
-      lifelines' robust variance — and check it against the bootstrap intervals
-      before replacing them
-- [ ] Re-read what `41a605e` established so that work is not redone
-- [ ] Keep the bootstrap wherever the design effect cannot be reduced to a simple
-      correction; the point is to stop paying for it where a closed form exists
-- [ ] Measure the speedup, so the tradeoff is on the record
+### Left
 
-### Not a refactor for its own sake
-
-The resampling is not wrong — it is the conservative choice and it handles the
-complex design honestly. The argument for changing it is that a dozen 101-fold
-resamples per notebook makes the analysis slow enough to discourage re-running it,
-and re-running it is exactly what caught Task 14.
+- A new extracts release: the notebooks need `stratum` and `psu`, which `data-2026-12-01` lacks.
+- `jb/agentic_data_science.md` describes "a 90% bootstrap interval" and "bootstrap spread"; the figures it shows now come from design-based intervals.
+- `marriage_lifelines` and `agebaby_lifelines` keep `fill_missing`, which draws at random but is never called.
 
 ---
 
