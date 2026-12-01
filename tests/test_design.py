@@ -155,3 +155,15 @@ def test_cycle_without_design_scaled_by_clustering_ratio(sample):
     expected = [np.sqrt(des + ratio * srs7) for des, _, srs7 in parts.values()]
     np.testing.assert_allclose(t["se"].to_numpy(), expected, rtol=1e-12)
     assert t.attrs["clustering_ratio"] == pytest.approx(ratio, rel=1e-12)
+
+
+def test_difference_equals_mean_of_differences(sample):
+    """With both answers from the same respondents, mean(b) - mean(a) is the
+    mean of b - a, with the same linearization, so the same standard error."""
+    d = sample.copy()
+    d["diff"] = d["count"] - d["y"]
+    design = Design(d)
+    diff = design.difference("y", "count", "group")
+    direct = design.mean("diff", "group")
+    np.testing.assert_allclose(diff["mean"].to_numpy(), direct["mean"].to_numpy(), rtol=1e-12)
+    np.testing.assert_allclose(diff["se"].to_numpy(), direct["se"].to_numpy(), rtol=1e-12)

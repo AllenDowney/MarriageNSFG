@@ -124,45 +124,74 @@ class Design:
                 ratio = designed.sum() / srs
         return designed + ratio * undesigned, ratio
 
-    def mean(self, var, by, conf=0.84, mask=None):
-        """Weighted mean of `var` in each cell of `by`, with a design-based interval.
+    def _linearize(self, var, by, mask):
+        """Weighted cell means of `var` and each respondent's contribution to them.
 
-        returns: DataFrame indexed by `by`: mean, se, low, high, n (respondents)
+        returns: (cell index, means, respondents per cell, rows, u) with u of
+            shape (len(rows), number of cells)
         """
         df = self.df
-        by = [by] if isinstance(by, str) else list(by)
         ok = df[[var] + by].notna().all(axis=1).to_numpy() & ~np.isnan(self.weight)
         if mask is not None:
             ok &= np.asarray(mask, dtype=bool)
         rows = np.flatnonzero(ok)
-        cells = df.iloc[rows][by]
-        cell_codes, cell_index = pd.MultiIndex.from_frame(cells).factorize()
-        cell_index = cell_index.set_names(by)
+        codes, index = pd.MultiIndex.from_frame(df.iloc[rows][by]).factorize()
+        index = index.set_names(by)
         y = df[var].to_numpy(float)[rows]
         w = self.weight[rows]
-        k = len(cell_index)
-        W = np.bincount(cell_codes, weights=w, minlength=k)
-        m = np.bincount(cell_codes, weights=w * y, minlength=k) / W
+        k = len(index)
+        W = np.bincount(codes, weights=w, minlength=k)
+        m = np.bincount(codes, weights=w * y, minlength=k) / W
         u = np.zeros((len(rows), k))
-        u[np.arange(len(rows)), cell_codes] = w * (y - m[cell_codes]) / W[cell_codes]
-        v, ratio = self.variance(u, rows)
-        se = np.sqrt(v)
+        u[np.arange(len(rows)), codes] = w * (y - m[codes]) / W[codes]
+        return index, m, np.bincount(codes, minlength=k), rows, u
+
+    def _frame(self, est, se, n, index, by, conf, proportion, ratio, min_n):
         q = self.quantile(conf)
         out = pd.DataFrame(
-            {
-                "mean": m,
-                "se": se,
-                "low": m - q * se,
-                "high": m + q * se,
-                "n": np.bincount(cell_codes, minlength=k),
-            },
-            index=cell_index if len(by) > 1 else cell_index.get_level_values(0),
+            {"mean": est, "se": se, "low": est - q * se, "high": est + q * se, "n": n},
+            index=index if len(by) > 1 else index.get_level_values(0),
         )
-        if np.isin(y, (0, 1)).all():
+        if proportion:
             out["low"] = out["low"].clip(lower=0)
             out["high"] = out["high"].clip(upper=1)
+        out = out[out["n"] >= (min_n or 0)].sort_index()
         out.attrs["clustering_ratio"] = ratio
-        return out.sort_index()
+        return out
+
+    def mean(self, var, by, conf=0.84, mask=None, min_n=10):
+        """Weighted mean of `var` in each cell of `by`, with a design-based interval.
+
+        min_n: drop cells with fewer respondents than this; a cell of one has
+            a standard error of 0, and a handful is not much better
+        returns: DataFrame indexed by `by`: mean, se, low, high, n (respondents)
+        """
+        by = [by] if isinstance(by, str) else list(by)
+        index, m, n, rows, u = self._linearize(var, by, mask)
+        v, ratio = self.variance(u, rows)
+        y = self.df[var].to_numpy(float)[rows]
+        proportion = bool(np.isin(y, (0, 1)).all())
+        return self._frame(m, np.sqrt(v), n, index, by, conf, proportion, ratio, min_n)
+
+    def difference(self, var1, var2, by, conf=0.84, mask=None, min_n=10):
+        """mean(var2) - mean(var1) in each cell, for two answers from the same
+        respondents, so the interval accounts for their correlation.
+
+        returns: DataFrame like `mean`'s; n is the smaller of the two counts
+        """
+        by = [by] if isinstance(by, str) else list(by)
+        i1, m1, n1, r1, u1 = self._linearize(var1, by, mask)
+        i2, m2, n2, r2, u2 = self._linearize(var2, by, mask)
+        index = i1.intersection(i2)
+        c1, c2 = i1.get_indexer(index), i2.get_indexer(index)
+        rows = np.union1d(r1, r2)
+        u = np.zeros((len(rows), len(index)))
+        u[np.searchsorted(rows, r2)] += u2[:, c2]
+        u[np.searchsorted(rows, r1)] -= u1[:, c1]
+        v, ratio = self.variance(u, rows)
+        return self._frame(
+            m2[c2] - m1[c1], np.sqrt(v), np.minimum(n1[c1], n2[c2]), index, by, conf, False, ratio, min_n
+        )
 
     def km(
         self, duration, observed, grid, by=None, conf=0.84, mask=None, min_at_risk=10, _breslow=False
@@ -248,3 +277,19 @@ def _km_influence(T, E, w, grid, breslow=False):
     )
     at_risk_n = len(T) - np.searchsorted(Ts, grid, "left")
     return S_g, S_g[None, :] * (yterm - dterm), at_risk_n
+
+
+def independent_difference(est1, est2, conf=0.84, dof=None):
+    """est2 - est1 for estimates from separate samples (women and men), whose
+    variances add. est1, est2: DataFrames from `Design.mean`.
+
+    dof: degrees of freedom for the interval; by default the normal quantile
+    """
+    index = est1.index.intersection(est2.index)
+    a, b = est1.loc[index], est2.loc[index]
+    se = np.sqrt(a["se"] ** 2 + b["se"] ** 2)
+    q = student_t.ppf(1 - (1 - conf) / 2, dof) if dof else student_t.ppf(1 - (1 - conf) / 2, np.inf)
+    est = b["mean"] - a["mean"]
+    return pd.DataFrame(
+        {"mean": est, "se": se, "low": est - q * se, "high": est + q * se, "n": np.minimum(a["n"], b["n"])}
+    )
