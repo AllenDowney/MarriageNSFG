@@ -1,6 +1,6 @@
 # Working in this repo
 
-NSFG survey data harmonized across cycles 3 (1982) through 12 (2022–2023), and analyses of US marriage patterns. `PROJECT_BOARD.md` holds the numbered tasks and is the place to record findings; `planning/` holds the longer designs.
+NSFG survey data harmonized across cycles 3 (1982) through 13 (2024–2025), and analyses of US marriage patterns. `PROJECT_BOARD.md` holds the numbered tasks and is the place to record findings; `planning/` holds the longer designs.
 
 ## The data is not here, and stays out
 
@@ -42,9 +42,9 @@ Never edit the `.ipynb` directly. Commit the `.md` and `.ipynb` together or they
 
 **The NSFG comes from pdt-nsfg.** `marriage.read_female()` and `read_male()` each make one `pdt.load` request (`load_nsfg`) to pdt-nsfg's data release, pinned as `nsfg.paths.PDT_NSFG_VERSION`, and harmonize every cycle in one table; no pdt-nsfg checkout is needed. `FEMALE` and `MALE` map our columns to pdt-nsfg's names across releases and its concepts; `FEMALE_BY_RELEASE` and `MALE_BY_RELEASE` hold the earlier releases' own variables for the same thing, each waiting on a pdt-nsfg issue. Write a recode once, on the whole table, and name a release only where NCHS's codes differ. To use a new variable, add it to the map, not a request of its own. pdt-nsfg's `USING.md`, `agent/index.md` and `agent/SKILL.md` describe the interface; learn it there, not from the toolkit's source or planning notes. Refused, don't know, not ascertained and inapplicable codes arrive as NaN and implied decimals arrive divided out (ADDEXP, AGEBABY1, MAR2P), so the code here does neither. A yes/no derived from a value must be NaN where the value is (`_known`): a comparison with NaN is False, which silently reads a missing answer as no. Where pdt-nsfg gets something wrong, report it as a pdt-nsfg issue and keep a commented workaround until it's fixed. Where inapplicable means a value, write `NAME:inap=0` in the map; a `fillna(0)` would also zero out refused and don't know.
 
-**Cycle numbers are NSFG's own**: 3=1982, 4=1988, 5=1995, 6=2002, 7=2010, 8=2013, 9=2015, 10=2017, 11=2019, 12=2022–2023.
+**Cycle numbers are NSFG's own**: 3=1982, 4=1988, 5=1995, 6=2002, 7=2010, 8=2013, 9=2015, 10=2017, 11=2019, 12=2022–2023, 13=2024–2025. A new cycle is added on purpose: `load_nsfg` names its releases (`RELEASE_CYCLE`), because a newer pdt-nsfg data release can bring one in.
 
-**`ager` changes meaning across cycles.** For cycles ≤9 `clean_resp` overwrites it with the exact fractional age derived from the real `cmbirth`. Cycles 10–12 bypass `clean_resp` and keep the raw *integer* age, because the PUF stopped shipping `cmbirth` and it is reconstructed. Getting this wrong caused Task 14, where `agemarry` was a year too low in the three most recent cycles.
+**`ager` changes meaning across cycles.** For cycles ≤9 `_dates_and_ages` computes it as the exact fractional age from the real `cmbirth`. Cycles 10–13 (`RECONSTRUCTED`) keep the published *integer* age, because the PUF stopped shipping `cmbirth` and it is reconstructed from that age. Getting this wrong caused Task 14, where `agemarry` was a year too low in the three most recent cycles.
 
 **Reconstructed variables need a feasibility check.** Anything derived from an integer age has a constraint it must satisfy; nothing checks these automatically yet (Task 11).
 
