@@ -15,17 +15,22 @@ exactly observed time is wrong in two ways:
    integer ages, so the risk set drops in large blocks and the Kaplan-Meier tail
    moves in visible steps.
 
-This module computes what is actually known -- an interval for each respondent --
-and offers two estimators that use it:
+This module computes what is actually known -- an interval for each respondent
+(`add_bounds` for first marriage, `add_birth_bounds` for first birth) -- and
+estimates curves that respect it. `impute_times` draws a time uniformly within
+each interval; repeated, that is multiple imputation, and the discretization
+uncertainty ends up in the spread across draws instead of being hidden by a
+midpoint. `design_curves` combines the draws with design-based standard errors
+by Rubin's rules, and stops each curve where its standard error becomes
+anomalous (`_stable_slice`). `bootstrap_curve` is the earlier estimator, kept
+for comparison.
 
-* `impute_times` draws a time uniformly within each interval. Repeated, this is
-  multiple imputation: the discretization uncertainty ends up in the spread
-  across replicates instead of being hidden by a midpoint.
-* `turnbull` calls the interval-censored NPMLE (Turnbull's estimator), which is
-  the textbook answer for data of this shape and needs no imputation at all.
+Turnbull's NPMLE, the textbook estimator for interval-censored data, was tried
+and rejected: it degenerates at an exhausted tail like Kaplan-Meier, and it
+does not finish on a large cohort (Task 18).
 
 Cycles 3-9 carry real century months, so their intervals are one month wide and
-both estimators reduce to the ordinary Kaplan-Meier result.
+the imputation reduces to the ordinary Kaplan-Meier result.
 """
 
 import warnings
@@ -128,25 +133,6 @@ def impute_times(df, rng):
     return pd.Series(lo + rng.random(len(df)) * width, index=df.index)
 
 
-def turnbull(df, timeline=None):
-    """Interval-censored NPMLE (Turnbull) for one group.
-
-    Right-censored respondents are represented with an infinite upper bound,
-    which is how lifelines encodes them for this fitter.
-
-    returns: Series of the fraction married, indexed by age
-    """
-    from lifelines import KaplanMeierFitter
-
-    lo = df.t_lo.to_numpy(dtype=float)
-    hi = np.where(df.observed.to_numpy(), df.t_hi.to_numpy(dtype=float), np.inf)
-
-    kmf = KaplanMeierFitter()
-    kmf.fit_interval_censoring(lo, hi, timeline=timeline)
-    surv = kmf.survival_function_.iloc[:, 0]
-    return (1 - surv) * 100
-
-
 def _stable_slice(covered, sd, sd_ratio, sd_floor):
     """Where to stop a curve, given how precise it is elsewhere.
 
@@ -177,61 +163,6 @@ def _stable_slice(covered, sd, sd_ratio, sd_floor):
     return slice(None, stable[-1] + 1) if len(stable) else slice(0, 0)
 
 
-def survival_curve(
-    df, n_imputations=40, sd_ratio=3.0, sd_floor=2.0, grid=None, rng=None
-):
-    """Fraction married by age, with the tail cut where it stops being estimable.
-
-    Fits a Kaplan-Meier curve to each of `n_imputations` draws from the
-    respondents' intervals, then reports the mean across draws. The spread
-    across draws is what makes this worth doing: where the dates are coarse and
-    the risk set is thin, the same data supports wildly different curves, and
-    the spread says so. Where there is real data the spread is a fraction of a
-    percentage point, so the mean is just the ordinary estimate.
-
-    The curve is truncated where the across-draw spread becomes anomalous for
-    this cohort. That replaces an arbitrary risk-set floor with a rule that
-    states its own criterion: report the curve where repeated imputations agree,
-    and stop where they do not.
-
-    df: respondents, after add_bounds
-    n_imputations: number of draws
-    sd_ratio: stop where the spread exceeds this multiple of the cohort median
-    sd_floor: ...and also exceeds this many percentage points
-    grid: ages to report on
-    rng: numpy Generator
-
-    returns: DataFrame indexed by age, with columns `fraction` and `sd`
-    """
-    from lifelines import KaplanMeierFitter
-
-    if rng is None:
-        rng = np.random.default_rng()
-    if grid is None:
-        grid = np.arange(14, 46, 0.25)
-
-    draws = np.empty((n_imputations, len(grid)))
-    for i in range(n_imputations):
-        times = impute_times(df, rng)
-        kmf = KaplanMeierFitter()
-        kmf.fit(times, df.observed)
-        curve = (1 - kmf.survival_function_.iloc[:, 0]) * 100
-        draws[i] = np.interp(grid, curve.index, curve.values, right=np.nan)
-
-    covered = ~np.all(np.isnan(draws), axis=0)
-    mean = np.full(len(grid), np.nan)
-    sd = np.full(len(grid), np.nan)
-    mean[covered] = draws[:, covered].mean(axis=0)
-    sd[covered] = draws[:, covered].std(axis=0)
-
-    keep = _stable_slice(covered, sd, sd_ratio, sd_floor)
-
-    return pd.DataFrame(
-        {"fraction": mean[keep], "sd": sd[keep]},
-        index=pd.Index(np.asarray(grid)[keep], name="age"),
-    )
-
-
 def bootstrap_curve(
     df,
     n_iter=101,
@@ -254,8 +185,7 @@ def bootstrap_curve(
     Drawing one imputation per bootstrap iteration rather than nesting them is
     deliberate. Nesting would let the two sources be reported separately, at
     B x M times the cost; for a published interval the combined spread is what
-    matters, and `survival_curve` already reports the imputation-only spread
-    when the decomposition is wanted.
+    matters.
 
     The curve stops where the across-iteration spread becomes anomalous for
     this cohort -- see `_stable_slice`.

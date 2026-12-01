@@ -204,7 +204,7 @@ class Design:
         h the hazard, summed over PSUs as in `mean`.
 
         min_at_risk: drop ages where fewer respondents than this are still at
-            risk, as `utils.make_kmf_map` does; None keeps every age
+            risk; None keeps every age
         _breslow: exp(-cumulative hazard) instead of the product limit, which
             is what R's svykm(se = TRUE) computes; for tests against it
         returns: DataFrame indexed by (by, t), or t: fraction, se, low, high, at_risk

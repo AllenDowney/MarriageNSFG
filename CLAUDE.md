@@ -48,7 +48,7 @@ Never edit the `.ipynb` directly. Commit the `.md` and `.ipynb` together or they
 
 **Reconstructed variables need a feasibility check.** Anything derived from an integer age has a constraint it must satisfy; nothing checks these automatically yet (Task 11).
 
-**Kaplan-Meier tails are unreliable when the risk set empties.** `make_kmf_map` truncates below `min_at_risk=10`. Without it, the youngest cohort ends on a single respondent and the curve jumps to 100%.
+**Kaplan-Meier tails are unreliable when the risk set empties.** Without a stopping rule, the youngest cohort ends on a single respondent and the curve jumps to 100%. `design_curves` stops each curve where its standard error becomes anomalous for the cohort (`_stable_slice`); `Design.km` alone has a `min_at_risk` floor. From cycle 10 the dates are coarse, so curves impute them within intervals rather than taking the midpoints as exact (Task 18).
 
 **`marriage.py` and `utils.py` define six of the same names** — `underride`, `decorate`, `legend` (identical), and `value_counts`, `resample_rows_weighted`, `percentile_rows` (divergent). Notebooks importing both get whichever won the import. Unresolved; see Task 1.
 

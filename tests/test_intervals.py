@@ -1,4 +1,4 @@
-"""Tests for interval bounds and the imputation-based survival estimator."""
+"""Tests for interval bounds and the imputation-based survival estimators."""
 
 import numpy as np
 import pytest
@@ -7,8 +7,8 @@ import pandas as pd
 from nsfg.intervals import (
     _stable_slice,
     add_bounds,
+    design_curves,
     impute_times,
-    survival_curve,
 )
 
 
@@ -66,8 +66,8 @@ class TestImputation:
         assert t.nunique() > 400
 
 
-class TestSurvivalCurve:
-    """The curve should stop where repeated imputations stop agreeing."""
+class TestDesignCurvesStopping:
+    """The curve should stop where its standard error becomes anomalous."""
 
     def _cohort(self, n_married, n_censored, seed=0):
         rng = np.random.default_rng(seed)
@@ -91,24 +91,28 @@ class TestSurvivalCurve:
                 "evrmarry": False,
             }
         )
-        return add_bounds(pd.concat([married, censored], ignore_index=True))
+        df = add_bounds(pd.concat([married, censored], ignore_index=True))
+        # no published design: each respondent its own PSU
+        df["caseid"] = np.arange(len(df))
+        df["finalwgt"], df["stratum"], df["psu"], df["birth_index"] = 1.0, np.nan, np.nan, 90
+        return df
 
     def test_returns_a_curve(self):
-        out = survival_curve(
+        out = design_curves(
             self._cohort(200, 300), n_imputations=10, rng=np.random.default_rng(0)
-        )
-        assert {"fraction", "sd"} <= set(out.columns)
+        )[90]
+        assert {"fraction", "sd", "low", "high"} <= set(out.columns)
         assert out.index.name == "age"
 
     def test_truncates_where_the_spread_is_large(self):
         cohort = self._cohort(200, 300)
-        wide = survival_curve(
+        wide = design_curves(
             cohort, n_imputations=10, sd_ratio=1e9, rng=np.random.default_rng(0)
-        )
-        tight = survival_curve(
-            cohort, n_imputations=10, sd_ratio=0.01, rng=np.random.default_rng(0)
-        )
-        assert len(tight) <= len(wide)
+        )[90]
+        tight = design_curves(
+            cohort, n_imputations=10, sd_ratio=0.01, sd_floor=0, rng=np.random.default_rng(0)
+        )[90]
+        assert len(tight) < len(wide)
 
 
 class TestStableSlice:
