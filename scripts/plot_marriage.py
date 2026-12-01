@@ -5,7 +5,7 @@
 
 Reads the cached estimates from data/interim/ and writes figures to figures/.
 Separating this from the estimation means a label can be changed without
-re-running the bootstrap.
+re-running the estimation.
 """
 
 import sys
@@ -41,7 +41,7 @@ def load(sex):
 
 
 def plot_curves(df, colors, title, subtitle, outfile):
-    """One line per birth cohort, with a shaded bootstrap interval."""
+    """One line per birth cohort, with its shaded 90% interval."""
     fig, ax = plt.subplots(figsize=(6.0, 3.2))
     for cohort in sorted(df.cohort.unique()):
         g = df[df.cohort == cohort]
@@ -88,7 +88,7 @@ def plot_stopping(data, colors, outfile):
     decorate_axes(
         ax,
         xlabel="Age",
-        ylabel="Bootstrap spread, relative to cohort median",
+        ylabel="Standard error, relative to cohort median",
         xlim=(14, 47),
         ylim=(0, 6),
     )

@@ -128,3 +128,23 @@ class TestStableSlice:
     def test_nothing_covered_gives_an_empty_slice(self):
         covered = np.zeros(5, dtype=bool)
         assert _stable_slice(covered, np.full(5, np.nan), 3.0, 2.0) == slice(0, 0)
+
+
+class TestDesignCurves:
+    """design_curves combines imputations by Rubin's rules."""
+
+    def test_exact_times_reduce_to_one_design_curve(self):
+        """With zero-width intervals every imputation is the same, so the
+        between-draw variance is 0 and the result is Design.km's."""
+        from nsfg.design import Design
+        from nsfg.intervals import design_curves
+        from tests.test_design import synthetic
+
+        d = synthetic().rename(columns={"group": "birth_index"})
+        d["t_lo"] = d["t_hi"] = d["duration"]
+        grid = np.array([20.0, 25.0, 30.0])
+        curves = design_curves(d, n_imputations=3, grid=grid, sd_floor=100, rng=np.random.default_rng(0))
+        k = Design(d).km("duration", "observed", grid, by="birth_index", min_at_risk=1)
+        for g, curve in curves.items():
+            np.testing.assert_allclose(curve["fraction"], 100 * k.loc[g, "fraction"].to_numpy(), rtol=1e-12)
+            np.testing.assert_allclose(curve["sd"], 100 * k.loc[g, "se"].to_numpy(), rtol=1e-12)

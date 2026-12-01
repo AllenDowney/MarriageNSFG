@@ -28,6 +28,8 @@ Cycles 3-9 carry real century months, so their intervals are one month wide and
 both estimators reduce to the ordinary Kaplan-Meier result.
 """
 
+import warnings
+
 import numpy as np
 import pandas as pd
 
@@ -282,3 +284,85 @@ def bootstrap_curve(
         {k: v[keep] for k, v in out.items()},
         index=pd.Index(np.asarray(grid)[keep], name="age"),
     )
+
+
+def design_curves(
+    df,
+    n_imputations=40,
+    conf=0.90,
+    sd_ratio=3.0,
+    sd_floor=2.0,
+    grid=None,
+    rng=None,
+    by="birth_index",
+):
+    """Fraction married by age for every group, with a design-based interval
+    that also carries the uncertainty in the coarse dates.
+
+    Replaces `bootstrap_curve` (Task 16). Each of `n_imputations` draws a time
+    inside each respondent's interval (`impute_times`) and fits the weighted
+    Kaplan-Meier curve with its design-based variance (`nsfg.design`); the
+    draws are combined by Rubin's rules: the estimate is the mean over draws,
+    and its variance is the mean within-draw variance plus (1 + 1/M) times
+    the between-draw variance. Only the imputation is random, so a few dozen
+    draws do what 101 resamples did.
+
+    df: the whole sample, after add_bounds, with `stratum` and `psu`; pass
+        every respondent, so the design counts every PSU
+    returns: {group: DataFrame indexed by age with fraction, sd, low, high},
+        in percent; `sd` is the total standard error, which `_stable_slice`
+        uses to cut the tail as it used the bootstrap spread
+    """
+    from scipy.stats import t as student_t
+
+    from nsfg.design import Design
+
+    if rng is None:
+        rng = np.random.default_rng()
+    if grid is None:
+        grid = np.arange(14 * 4, 46 * 4) / 4  # quarter years, exact
+    df = df.copy()
+    design = Design(df)
+    fractions, variances = [], []
+    for _ in range(n_imputations):
+        df["_t"] = impute_times(df, rng)
+        est = design.km("_t", "observed", grid, by=by, min_at_risk=1)
+        full = est.reindex(pd.MultiIndex.from_product([est.index.levels[0], grid], names=[by, "t"]))
+        fractions.append(full["fraction"].to_numpy() * 100)
+        variances.append((full["se"].to_numpy() * 100) ** 2)
+    index = full.index
+    F, V = np.array(fractions), np.array(variances)
+    M = n_imputations
+    # ages past a curve's end are NaN in every draw; numpy warns about those
+    with np.errstate(invalid="ignore", divide="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        Q = np.nanmean(F, axis=0)
+        U = np.nanmean(V, axis=0)
+        B = np.nanvar(F, axis=0, ddof=1)
+        T = U + (1 + 1 / M) * B
+        # Rubin's degrees of freedom, no more than the design's
+        r = (1 + 1 / M) * B / U
+        nu = np.where(r > 0, (M - 1) * (1 + 1 / r) ** 2, np.inf)
+        nu = np.minimum(nu, design.dof)
+    q = student_t.ppf(1 - (1 - conf) / 2, nu)
+    se = np.sqrt(T)
+    out = pd.DataFrame(
+        {
+            "fraction": Q,
+            "sd": se,
+            "low": np.clip(Q - q * se, 0, 100),
+            "high": np.clip(Q + q * se, 0, 100),
+        },
+        index=index,
+    )
+    # a grid age is covered where every draw reached it
+    covered_all = ~np.isnan(F).any(axis=0)
+    curves = {}
+    for key in index.levels[0]:
+        sel = (index.get_level_values(0) == key)
+        curve = out[sel].droplevel(0)
+        covered = covered_all[sel]
+        keep = _stable_slice(covered, curve["sd"].to_numpy(), sd_ratio, sd_floor)
+        curve = curve.iloc[keep]
+        curves[key] = curve[covered[keep]].rename_axis("age")
+    return curves

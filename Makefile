@@ -14,7 +14,7 @@ help:
 	@echo "make markdown    .ipynb -> .md (after editing in Jupyter)"
 	@echo "make execute     run every notebook in place"
 	@echo "make codebooks   fetch the NSFG codebooks"
-	@echo "make estimates   bootstrap the cohort marriage curves"
+	@echo "make estimates   estimate the cohort marriage curves"
 	@echo "make figures     plot them"
 	@echo "make site        build the blog posts in jb/"
 	@echo "make validate    check the readers against pdt-nsfg's data"
@@ -61,7 +61,7 @@ data:
 	jupytext --to ipynb --update -o $(NB_DIR)/clean_nsfg.ipynb $(NB_DIR)/clean_nsfg.md
 	jupyter nbconvert --execute --inplace $(NB_DIR)/clean_nsfg.ipynb
 
-## Bootstrap + imputation estimates of marriage by cohort. Needs data/interim.
+## Design-based estimates of marriage by cohort, over imputations of the coarse dates. Needs data/interim.
 estimates:
 	python scripts/estimate_marriage.py
 
