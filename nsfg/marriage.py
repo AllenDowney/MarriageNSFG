@@ -179,24 +179,27 @@ def load_nsfg(table):
         (FEMALE, FEMALE_BY_RELEASE) if table == "female" else (MALE, MALE_BY_RELEASE)
     )
     wanted = _names(base, by_release)
-    # design_weight comes with design=True
-    plain = [n for n in wanted if not n.endswith(":inap=0") and n != "design_weight"]
-    frame = load(
-        PDT_NSFG_REPO, plain, table=table, version=PDT_NSFG_VERSION, design=True
-    ).data
-    # missing= applies to every variable in a request, so the variables where
-    # inapplicable is 0 come in a second one
+    # design_weight comes with design=True; NAME:inap=0 asks for NAME with
+    # inapplicable read as 0
+    names = [n.split(":")[0] for n in wanted if n != "design_weight"]
     zeros = [n.split(":")[0] for n in wanted if n.endswith(":inap=0")]
-    filled = load(
+    # Men's TIMESMAR and EVRCHILN are wanted both ways. Neither has an answer
+    # of 0 in any release (checked on data-2026-11-30.2), so with inapplicable
+    # read as 0, a 0 is exactly where the plain variable is missing.
+    both = set(zeros) & {n for n in wanted if ":" not in n}
+    assert both <= {"TIMESMAR", "EVRCHILN"}, f"check {both} has no real 0"
+    frame = load(
         PDT_NSFG_REPO,
-        zeros,
+        list(dict.fromkeys(names)),
         table=table,
         version=PDT_NSFG_VERSION,
-        missing={"inap": 0},
+        design=True,
+        missing_by={name: {"inap": 0} for name in zeros},
     ).data
-    assert (filled["CASEID"].to_numpy() == frame["CASEID"].to_numpy()).all()
     for name in zeros:
-        frame[name + ":inap=0"] = filled[name]
+        frame[name + ":inap=0"] = frame[name] if name in both else frame.pop(name)
+    for name in both:
+        frame[name] = frame[name].mask(frame[name] == 0)
     for col in frame.columns.drop("release"):
         frame[col] = frame[col].astype("Float64").astype(float)
     empty = [n for n in wanted if frame[n].isna().all()]
