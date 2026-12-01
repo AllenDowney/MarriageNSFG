@@ -30,7 +30,7 @@ import pandas as pd
 FEM_COUNTS = {
     1982: (3, 7969, 4651),
     1988: (4, 8450, 5290),
-    1995: (5, 10847, 6841),
+    1995: (5, 10847, 6844),  # 3 with FMARNO 1 and TIMESMAR missing (Task 22)
     2002: (6, 7643, 4126),
     2010: (7, 12279, 5534),
     2013: (8, 5601, 2452),
@@ -41,7 +41,7 @@ FEM_COUNTS = {
 }
 
 MALE_COUNTS = {
-    2002: (6, 4928, 1752),
+    2002: (6, 4928, 1754),  # 2 with EVRMARRY 1 and TIMESMAR missing (Task 22)
     2010: (7, 10403, 3733),
     2013: (8, 4815, 1684),
     2015: (9, 4506, 1611),
@@ -166,13 +166,14 @@ def main():
     from nsfg import marriage
 
     print("Per-cycle counts and reconstructed-age feasibility\n")
-    for label, counts, reader in (
-        ("female", FEM_COUNTS, marriage.read_fem_resp),
-        ("male", MALE_COUNTS, marriage.read_male_resp),
+    for label, counts, read in (
+        ("female", FEM_COUNTS, marriage.read_female),
+        ("male", MALE_COUNTS, marriage.read_male),
     ):
         print(f"  {label}")
+        every = read()
         for year in sorted(counts):
-            df = reader(year)
+            df = every[every.cycle == counts[year][0]].reset_index(drop=True)
             cycle = check_counts(df, year, counts)
             offset = check_reconstructed_age(df, year, cycle)
             note = "" if offset is None else f"  age offset {offset:+.3f}"
