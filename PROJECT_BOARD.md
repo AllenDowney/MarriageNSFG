@@ -8,7 +8,7 @@ Cycle 12 (2022–2023) is in, the history is purged, and the harmonized extracts
 
 Open:
 
-- Task 22: Read the NSFG through pdt-nsfg — in progress. The readers read pdt-nsfg's data release `data-2026-11-30.1` through `pdt.load`, so a clone needs no pdt-nsfg checkout; outputs checked against the f30073b baseline and the notebooks re-executed (2026-11-30). Remaining: `caseid` for 1982–1995, the figures, a new extracts release (ask Allen first), and three pdt-nsfg issues (#1–#3).
+- Task 22: Read the NSFG through pdt-nsfg — in progress. The readers read pdt-nsfg's data release `data-2026-11-30.1` through `pdt.load`, so a clone needs no pdt-nsfg checkout; outputs checked against the f30073b baseline and the notebooks re-executed (2026-11-30). Since then each table is read from pdt-nsfg in one request, and `read_female()` and `read_male()` return every cycle in one table, with `caseid` throughout. Remaining: the figures and a new extracts release (ask Allen first).
 - Task 18: Age at marriage is interval-censored from cycle 10 — reframed; `nsfg/intervals.py` written, estimator choice open.
 - Task 16: Weighted analysis instead of bootstrap resampling, where the CIs allow it — not started.
 - Task 17: Clean up `stop` cells and dead code so every notebook executes end to end — not started. `fertility` has 3 known errors.
@@ -1220,13 +1220,14 @@ Found while scoping: `caseid` is null for every row in cycles 3–5 and 12, for 
 - [x] Switch the readers over: all 17 now call `read_pdt`. Deleted `FixedWidthVariables`, `read_stata_dct`, `read_resp`, the colspecs and the SAS reads
 - [x] Delete the NCHS fetches in `download_nsfg.py` and the derived 1988 lines file (925b2e8). The script now only downloads this project's extracts; `--extracts` is still accepted
 - [x] Rebuild `data/interim`; compare frame hashes; attribute every difference
-- [ ] Add `caseid` for 1982–1995: the readers never read it, and pdt-nsfg has `CASEID` in every release. Its own commit
+- [x] `caseid` in every cycle (a266262): it comes with every row of pdt-nsfg's table, so no cycle can leave it out
 - [x] Done in pdt-nsfg: every name is uppercase, so the key is `CASEID` in every release, with NCHS's spelling kept in `published_name`. Was: pdt-nsfg should harmonize the case ID (Allen, 2026-11-30): NCHS spells it `CASEID` in every release but 2022–2023, which has `CaseID`. Keep each release's spelling in the records and give the variable one name across releases. Work for pdt-nsfg, not here; until then `read_pdt` finds `CaseID` because pdt's lookup ignores case
 - [x] How this repo gets pdt-nsfg's data: pdt-nsfg's data release `data-2026-11-30.1`, read by `pdt.load` and pinned in `nsfg.paths` (1641c16). `load` downloads only the columns asked for, checks them against the release's manifest and caches them in `~/.cache/pdt`, so `download_nsfg.py` doesn't fetch them. Chosen over keeping `pdt.extract` on downloaded files because `extract` needs a pdt-nsfg checkout laid out on disk, and pdt-nsfg's `SKILL.md` names `load` as the client interface
 - [x] Re-execute the notebooks (d3b5882)
 - [ ] Publish a new extracts release and update `download_nsfg.py`'s tag and sums. Ask Allen first
 - [ ] Decide on `figures/`: every figure re-renders differently in the rebuilt environment, including the CPS ones, which read no NSFG data, and the notebooks resample without a seed. Left at their Nov 10 versions; the new renders were not committed
-- [ ] CLAUDE.md's trap entry still describes `../pdt-nsfg` and `PDT_NSFG`; a replacement is proposed to Allen, not applied
+- [x] CLAUDE.md's trap entry describes reading pdt-nsfg's data release (adce61e, then updated for the single request)
+- [x] One pdt-nsfg request per table, every cycle in one table (95465a5, 694a7ca, a266262; result below)
 - [x] Update CLAUDE.md, README and the Makefile for the new data path (2026-11-30). The README describes the sibling checkout for now; it changes again when pdt-nsfg has a release
 - [x] `validate_sex_ratio` moved to `notebooks/archive/` (2026-11-30). It was not broken, as first noted here: it defines its own `read_stata` and readers. But all it runs is a tabulation of `babysex` in the 2015–2017 pregnancy file, which pdt-nsfg does not have (its pregnancy files are 2017–2019 and 2022–2023); the rest is a stale copy of the readers, defined and never called
 
@@ -1273,4 +1274,16 @@ Filed on pdt-nsfg, working from its `USING.md` and `agent/SKILL.md` only:
 - #1: 1988 F15MO, F19M1MO, F26M1MO, F27M1MO code 0 (no such marriage) typed valid; their 99595 and 99696 labels look copied from another variable.
 - #2: `load` returns a variable's column all null when a concept resolving to the same variable is also asked for, while the report says it is present.
 - #3: client-facing gaps: `help(load)` points to `planning/load_contract.md`; `missing=`, the cache location (ignores `XDG_CACHE_HOME`) and the frame's column order aren't documented; no retry on an expired download URL.
+
+### One request, every cycle in one table (2026-11-30)
+
+The switch above kept MarriageNSFG's old shape: 17 per-cycle functions, each fetching its own columns from one release. That is why the gaps kept landing here (1982–1995 never asked for `caseid`) and why the interface felt like the old one. pdt-nsfg's `SKILL.md` says not to write a loop over releases or a name map of your own; this repo had both. Now:
+
+- `load_nsfg(table)` makes one `pdt.load` request for every variable any cycle uses, across all releases (95465a5). Men need a second, for the two child counts where inapplicable is 0, because `missing=` applies to a whole request. `COLUMNS` declares what each cycle takes, under pdt-nsfg's names: `design_weight` replaces ten weight names (checked equal in every release), and the female dates use the `interview_date` and `birth_date` concepts (each resolving to the variable the readers used). Hash-identical to 1641c16.
+- pdt-nsfg fixed the three issues filed above, in data release `data-2026-11-30.2` and toolkit v0.2.17: 1988's code 0 in the marriage dates is now inapplicable, so that workaround is gone (694a7ca). Hash-identical.
+- `read_female()` and `read_male()` return every cycle in one table; `clean_nsfg` reads once and looks at each cycle as a slice (a266262). Against 1641c16 the extracts change in two ways: `caseid` is filled in cycles 3–5 (27,266 rows, unique within each cycle), and `want_yes` is gone. The notebook used to set it for cycles 3 and 4 only, and every notebook that uses it recomputes it. Everything else, the male frame and the cohort tables are identical; tests, validators and the notebooks' verdicts unchanged.
+
+Noted, not changed: for 2002–2013 the female first-marriage date is CMMARRHX. pdt-nsfg's `first_marriage_date` concept uses MARDAT01, which agrees in all but 15 of about 14,500 rows and has 81 values where CMMARRHX is blank. Switching would be an analysis change, with its own commit.
+
+The per-cycle functions remain inside `nsfg.marriage`, holding only each cycle's recodes (code changes, partial dates, reconstructed birth dates). Nothing outside the package calls them except the validators.
 

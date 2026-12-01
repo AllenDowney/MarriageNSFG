@@ -6,7 +6,7 @@ Harmonized National Survey of Family Growth data across survey cycles 3 (1982) t
 
 | Path | What it holds |
 |---|---|
-| `nsfg/` | The package: cycle readers (over pdt-nsfg), cleaning, survival estimation, plotting |
+| `nsfg/` | The package: reading pdt-nsfg and harmonizing the cycles, survival estimation, plotting |
 | `notebooks/` | Analyses, as jupytext markdown. `notebooks/archive/` is unmaintained |
 | `data/raw/` | Other source files (CPS, IPUMS, fertility tables) — not in the repo, see below |
 | `data/interim/` | Harmonized output of `clean_nsfg`, regenerated not committed |
@@ -19,7 +19,7 @@ Harmonized National Survey of Family Growth data across survey cycles 3 (1982) t
 
 The readers in `nsfg.marriage` read the NSFG through [pdt-nsfg](https://github.com/AllenDowney/pdt-nsfg), which publishes NCHS's public-use files for every cycle used here in a common format, with NCHS's documentation as metadata: which codes are refused, don't know, not ascertained or inapplicable, and where a number has implied decimals. This repository keeps its own analysis choices, the recodes that harmonize the cycles.
 
-Nothing needs to be built first. `read_pdt` calls `pdt.load` on pdt-nsfg's data release `data-2026-11-30.1`, pinned in `nsfg.paths`, which downloads the columns it needs on first use, checks them against the release's manifest, and caches them under `~/.cache/pdt` (about 10 MB).
+Nothing needs to be built first. `nsfg.marriage` reads each table, every cycle at once, in one `pdt.load` request to pdt-nsfg's data release, pinned in `nsfg.paths`. It downloads the columns it needs on first use, checks them against the release's manifest, and caches them (under `~/.cache/pdt`, or `$XDG_CACHE_HOME`).
 
 Anyone using the NSFG data agrees to the [NCHS Data User Agreement](https://www.cdc.gov/nchs/policy/data-user-agreement.html): statistical analysis only, and no attempt to identify respondents. The IPUMS extracts are kept out of git because IPUMS terms forbid redistribution, and CPS and IPUMS extracts must be requested from those providers directly. `data/` is gitignored and was purged from this repo's history in September 2026.
 
@@ -55,11 +55,11 @@ Commit the `.md` and the `.ipynb` together, or the two will drift.
 
 ## The pipeline
 
-`notebooks/clean_nsfg.md` is the hub. It calls one reader per cycle out of `nsfg.marriage`, each of which reads one release from pdt-nsfg through `read_pdt` and applies that cycle's recodes; `clean_nsfg` harmonizes them, concatenates, and writes the files every other notebook reads:
+`notebooks/clean_nsfg.md` is the hub. It calls `marriage.read_female()` and `marriage.read_male()`, which return every cycle in one table each, with this project's recodes applied; `clean_nsfg` checks them cycle by cycle and writes the files every other notebook reads:
 
 ```
-pdt-nsfg data release data-2026-11-30.1 (pdt.load, cached in ~/.cache/pdt)
-  -> nsfg.marriage  read_fem_resp(1982..2023) / read_male_resp(2002..2023), via read_pdt
+pdt-nsfg data release (pdt.load, one request per table)
+  -> nsfg.marriage  read_female() / read_male(): every cycle, recoded
      -> notebooks/clean_nsfg.md
         -> data/interim/FemMarriageData.parquet
         -> data/interim/MaleMarriageData.parquet
