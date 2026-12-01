@@ -31,7 +31,7 @@ archive/       vendored Think Stats, reference only -- nothing imports it
 make notebooks   # .md -> .ipynb
 make execute     # run in place, tolerating failures, with a per-notebook verdict
 make markdown    # .ipynb -> .md, after editing in Jupyter
-make data        # rebuild data/interim from pdt-nsfg
+make data        # rebuild data/interim from pdt-nsfg's data release
 ```
 
 Never edit the `.ipynb` directly. Commit the `.md` and `.ipynb` together or they drift.
@@ -40,7 +40,7 @@ Never edit the `.ipynb` directly. Commit the `.md` and `.ipynb` together or they
 
 **Paths must go through `nsfg.paths`.** `raw("file.dat.gz")`, `interim(...)`, `FIGURES / name`. Nothing may assume the working directory — nbconvert runs a notebook with *that notebook's* directory as the CWD. This has bitten four times during the reorganization; if a figure or download lands in `notebooks/`, this is why.
 
-**The NSFG comes from pdt-nsfg.** Every reader calls `marriage.read_pdt(release, table, usecols)`, which reads pdt-nsfg's common-format files (`nsfg.paths.PDT_NSFG`, by default `../pdt-nsfg` with `make data` run there; Task 22). Refused, don't know, not ascertained and inapplicable codes arrive as NaN, typed by pdt-nsfg's metadata, so a reader needs no `replace([9997, 9998, 9999], np.nan)` of its own. Where pdt-nsfg types a code wrongly, keep a `replace` with a comment saying so (1982 `agebaby1`). Where inapplicable means a value, pass `inap={name: value}`; a blank `replace(np.nan, 0)` after `read_pdt` would also zero out refused and don't know. Variables keep NCHS's names, release by release; pdt matches them ignoring case, which is how 2022–2023's `CaseID` is found.
+**The NSFG comes from pdt-nsfg.** Every reader calls `marriage.read_pdt(release, table, usecols)`, which calls `pdt.load` on pdt-nsfg's data release, pinned as `nsfg.paths.PDT_NSFG_VERSION` (Task 22); no pdt-nsfg checkout is needed. pdt-nsfg's `USING.md` and `agent/SKILL.md` describe the interface; learn it there, not from the toolkit's source or planning notes. Refused, don't know, not ascertained and inapplicable codes arrive as NaN, typed by pdt-nsfg's metadata, so a reader needs no `replace([9997, 9998, 9999], np.nan)` of its own. Implied decimals arrive divided out (ADDEXP, AGEBABY1, MAR2P): never divide them again. Where pdt-nsfg types a code wrongly, keep a `replace` with a comment saying so, and report it as a pdt-nsfg issue (1988's code 0 in the marriage dates). Where inapplicable means a value, pass `inap={name: value}`; a blank `replace(np.nan, 0)` after `read_pdt` would also zero out refused and don't know. The readers still use NCHS's names release by release; `load` accepts them in any case.
 
 **Cycle numbers are NSFG's own**: 3=1982, 4=1988, 5=1995, 6=2002, 7=2010, 8=2013, 9=2015, 10=2017, 11=2019, 12=2022–2023.
 
