@@ -471,17 +471,14 @@ def load_nsfg(table):
 def _cycle(table, release):
     """One release's rows of load_nsfg(table), under our names.
 
-    Each column gets the dtype pd.read_fwf would infer from that release's
-    values alone: int64 when every value is a whole number, float64 otherwise.
+    Every release has `caseid`, pdt-nsfg's key. Each column gets the dtype
+    pd.read_fwf would infer from that release's values alone: int64 when every
+    value is a whole number, float64 otherwise.
     """
     stack = load_nsfg(table)
     rows = stack[stack["release"] == release]
-    df = pd.DataFrame(
-        {
-            ours: rows[theirs].to_numpy()
-            for ours, theirs in COLUMNS[table][release].items()
-        }
-    )
+    names = {"caseid": "CASEID", **COLUMNS[table][release]}
+    df = pd.DataFrame({ours: rows[theirs].to_numpy() for ours, theirs in names.items()})
     for col in df.columns:
         values = df[col].astype("Float64").astype(float)
         if values.notna().all() and (values % 1 == 0).all():
@@ -1333,6 +1330,29 @@ def read_male_resp(year):
     if year not in readers:
         raise ValueError(f"No male reader for {year}; have {sorted(readers)}")
     return readers[year]()
+
+
+def read_female():
+    """Female respondents of every cycle, one row each, harmonized.
+
+    Columns a cycle doesn't have are NaN there; `cycle` says which survey a
+    row comes from. Newest cycle first, as the extracts have always been.
+
+    returns: DataFrame
+    """
+    frames = [read_fem_resp(year) for year in reversed(CYCLES)]
+    return pd.concat(frames, ignore_index=True, sort=False)
+
+
+def read_male():
+    """Male respondents of every cycle (2002 on), one row each, harmonized.
+
+    Oldest cycle first, as the extracts have always been.
+
+    returns: DataFrame
+    """
+    frames = [read_male_resp(year) for year in MALE_YEARS]
+    return pd.concat(frames, ignore_index=True, sort=False)
 
 
 def validate_1982(df):

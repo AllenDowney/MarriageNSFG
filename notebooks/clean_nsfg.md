@@ -44,12 +44,21 @@ plt.rcParams["figure.dpi"] = 75
 plt.rcParams["figure.figsize"] = [6, 3.5]
 ```
 
+## Read the data
+
+One request to pdt-nsfg returns every cycle; `read_female` applies this project's recodes and returns one table, with a `cycle` column. The sections below look at one cycle at a time.
+
+```{code-cell} ipython3
+df = marriage.read_female()
+df.groupby("cycle").size()
+```
+
 ## Cycle 3
 
 Note: Early cycles of the NSFG oversampled married women, so it's pretty important to correct for stratified sampling!
 
 ```{code-cell} ipython3
-resp3 = marriage.read_fem_resp_1982()
+resp3 = df[df.cycle == 3]
 marriage.validate_1982(resp3)
 resp3.shape
 ```
@@ -67,8 +76,7 @@ value_counts(resp3["rwant"])
 ```
 
 ```{code-cell} ipython3
-resp3["want_yes"] = resp3["rwant"] == 1
-resp3.groupby("ager")["want_yes"].mean().plot()
+(resp3["rwant"] == 1).groupby(resp3["ager"]).mean().plot()
 ```
 
 ```{code-cell} ipython3
@@ -144,7 +152,7 @@ sum(~resp3.cmdivorcx.isnull())
 Validating the 1988 data:
 
 ```{code-cell} ipython3
-resp4 = marriage.read_fem_resp_1988()
+resp4 = df[df.cycle == 4]
 marriage.validate_1988(resp4)
 resp4.shape
 ```
@@ -162,8 +170,7 @@ value_counts(resp4["rwant"])
 ```
 
 ```{code-cell} ipython3
-resp4["want_yes"] = resp4["rwant"] == 1
-resp4.groupby("ager")["want_yes"].mean().plot()
+(resp4["rwant"] == 1).groupby(resp4["ager"]).mean().plot()
 ```
 
 ```{code-cell} ipython3
@@ -247,7 +254,7 @@ sum(~resp4.cmdivorcx.isnull())
 Validating the 1995 data:
 
 ```{code-cell} ipython3
-resp5 = marriage.read_fem_resp_1995()
+resp5 = df[df.cycle == 5]
 marriage.validate_1995(resp5)
 resp5.shape
 ```
@@ -361,7 +368,7 @@ sum((resp5.marstat == 4) & (~resp5.divorced) & (~resp5.cmstphsbx.isnull()))
 Validating the 2002 data:
 
 ```{code-cell} ipython3
-resp6 = marriage.read_fem_resp_2002()
+resp6 = df[df.cycle == 6]
 marriage.validate_2002(resp6)
 resp6.shape
 ```
@@ -439,7 +446,7 @@ sum(resp6.evrmarry), 1232 + 260 + 58 + 2576
 Validating the 2010 data:
 
 ```{code-cell} ipython3
-resp7 = marriage.read_fem_resp_2010()
+resp7 = df[df.cycle == 7]
 marriage.validate_2010(resp7)
 resp7.shape
 ```
@@ -517,7 +524,7 @@ sum(resp7.evrmarry), 1574 + 405 + 68 + 3487
 Validating the 2013 data
 
 ```{code-cell} ipython3
-resp8 = marriage.read_fem_resp_2013()
+resp8 = df[df.cycle == 8]
 marriage.validate_2013(resp8)
 resp8.shape
 ```
@@ -591,9 +598,7 @@ sum(resp8.evrmarry), 755 + 214 + 26 + 1457
 Validating the 2015 data
 
 ```{code-cell} ipython3
-from nsfg.marriage import read_fem_resp_2015
-
-resp9 = read_fem_resp_2015()
+resp9 = df[df.cycle == 9]
 marriage.validate_2015(resp9)
 resp9.shape
 ```
@@ -675,7 +680,7 @@ sum(resp9.evrmarry), 756 + 169 + 28 + 1448
 Validating 2017 data
 
 ```{code-cell} ipython3
-resp10 = marriage.read_fem_resp_2017()
+resp10 = df[df.cycle == 10]
 marriage.validate_2017(resp10)
 ```
 
@@ -747,9 +752,7 @@ decorate(xlabel="Sampling weight", ylabel="CDF")
 Validating 2019 data
 
 ```{code-cell} ipython3
-from nsfg.marriage import read_fem_resp_2019
-
-resp11 = read_fem_resp_2019()
+resp11 = df[df.cycle == 11]
 marriage.validate_2019(resp11)
 resp11.shape
 ```
@@ -826,9 +829,7 @@ value_counts(resp11["addexp"])
 Validating 2023 data
 
 ```{code-cell} ipython3
-from nsfg.marriage import read_fem_resp_2023
-
-resp12 = read_fem_resp_2023()
+resp12 = df[df.cycle == 12]
 resp12.shape
 ```
 
@@ -965,10 +966,9 @@ for resp in resps:
     CheckAgeVars(resp)
 ```
 
-Combine the DataFrames (but remember that this is not resampled properly):
+Every cycle, in one table (but remember that this is not resampled properly):
 
 ```{code-cell} ipython3
-df = pd.concat(resps, ignore_index=True, sort=False)
 len(df)
 ```
 
@@ -1117,12 +1117,17 @@ df.to_csv(interim("marriage_nsfg_female.csv.gz"), index=False, compression="gzip
 
 ## Male data
 
+```{code-cell} ipython3
+df2 = marriage.read_male()
+df2.groupby("cycle").size()
+```
+
 +++
 
 ### Male 2002
 
 ```{code-cell} ipython3
-male2002 = marriage.read_male_resp_2002()
+male2002 = df2[df2.cycle == 6]
 male2002.columns
 ```
 
@@ -1141,7 +1146,7 @@ value_counts(male2002["rwant"])
 ### Male 2010
 
 ```{code-cell} ipython3
-male2010 = marriage.read_male_resp_2010()
+male2010 = df2[df2.cycle == 7]
 male2010.columns
 ```
 
@@ -1160,7 +1165,7 @@ value_counts(male2010["rwant"])
 ### Male 2013
 
 ```{code-cell} ipython3
-male2013 = marriage.read_male_resp_2013()
+male2013 = df2[df2.cycle == 8]
 male2013.columns
 ```
 
@@ -1179,7 +1184,7 @@ value_counts(male2013["rwant"])
 ### Male 2015
 
 ```{code-cell} ipython3
-male2015 = marriage.read_male_resp_2015()
+male2015 = df2[df2.cycle == 9]
 male2015.columns
 ```
 
@@ -1198,7 +1203,7 @@ value_counts(male2015["rwant"])
 ### Male 2017
 
 ```{code-cell} ipython3
-male2017 = marriage.read_male_resp_2017()
+male2017 = df2[df2.cycle == 10]
 male2017.columns
 ```
 
@@ -1217,7 +1222,7 @@ value_counts(male2017["rwant"])
 ### Male 2019
 
 ```{code-cell} ipython3
-male2019 = marriage.read_male_resp_2019()
+male2019 = df2[df2.cycle == 11]
 male2019.columns
 ```
 
@@ -1236,7 +1241,7 @@ value_counts(male2019["rwant"])
 ### Male 2023
 
 ```{code-cell} ipython3
-male2023 = marriage.read_male_resp_2023()
+male2023 = df2[df2.cycle == 12]
 male2023.columns
 ```
 
@@ -1252,13 +1257,9 @@ value_counts(male2023["fmarital"])
 value_counts(male2023["anycoll"])
 ```
 
-### Concat male data
+### Every cycle
 
 ```{code-cell} ipython3
-import pandas as pd
-
-males = [male2002, male2010, male2013, male2015, male2017, male2019, male2023]
-df2 = pd.concat(males, ignore_index=True, sort=False)
 len(df2)
 ```
 
