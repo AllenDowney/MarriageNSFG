@@ -269,13 +269,7 @@ def make_gender_table(design1, design2, var, drop_cols=[30, 40]):
 ```
 
 ```{code-cell} ipython3
-from nsfg.utils import set_palette
-
-
 def plot_table(table):
-    """ """
-    rows, cols = table.shape
-    # set_palette("nipy_spectral", cols, reverse=True)
     table.plot(ax=plt.gca())
 ```
 
@@ -321,18 +315,6 @@ def plot_table_with_errors(table, cohorts, ages):
         low, mean, high = (table[stat][cohort].reindex(ages) for stat in ["low", "mean", "high"])
         plt.fill_between(ages, low, high, alpha=0.15)
         plt.plot(ages, mean, label=cohort, alpha=0.6)
-```
-
-```{code-cell} ipython3
-from nsfg.marriage import underride
-
-
-def add_question_text(text, **options):
-    underride(
-        options, ha="left", va="bottom", color="0.2", fontname="PT Sans", fontsize=9
-    )
-    ax = plt.gca()
-    ax.text(0.04, 0.05, text, transform=ax.transAxes, **options)
 ```
 
 ```{code-cell} ipython3
@@ -971,10 +953,6 @@ savefig("nsfg_intent", 11, [inset, logo])
 df_pivot.loc[[2007, 2021], "United States"]
 ```
 
-```{code-cell} ipython3
-
-```
-
 ### Checking for data problems
 
 ```{code-cell} ipython3
@@ -1041,6 +1019,3 @@ table = subset.groupby(["cycle", "birth_index"])["intent_yes"].mean().unstack()
 table.plot()
 ```
 
-```{code-cell} ipython3
-
-```

@@ -16,12 +16,10 @@ kernelspec:
 ```{code-cell} ipython3
 import pandas as pd
 
-from nsfg.paths import raw, interim, FIGURES
+from nsfg.paths import interim, FIGURES
 import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
-
-from lifelines import KaplanMeierFitter
 
 from nsfg.utils import decorate
 from nsfg.utils import value_counts
@@ -31,23 +29,16 @@ from nsfg.design import Design
 # so integer ages are exact (13 + 120/12 by repeated addition is 23.00000000000007,
 # just past the last respondents interviewed at 23, which drops that point)
 GRID = np.arange(13 * 12, 55 * 12) / 12
-from nsfg.utils import round_into_bins
 from nsfg.utils import remove_spines
 from nsfg.utils import set_palette
 
-from empiricaldist import Pmf, Cdf
-
-random_seed = 1
+from empiricaldist import Cdf
 ```
 
 ```{code-cell} ipython3
 # Make the figures smaller to save some screen real estate.
 plt.rcParams["figure.dpi"] = 75
 plt.rcParams["figure.figsize"] = [5, 3.7]
-```
-
-```{code-cell} ipython3
-
 ```
 
 ## Run the analysis with lifelines
@@ -91,29 +82,6 @@ def drop_missing(df):
 ```
 
 ```{code-cell} ipython3
-def fill_missing(df):
-    for cohort in range(30, 110, 10):
-        # find people in this cohort who are parous but have no agebaby1
-        missing = (df["birth_index"] == cohort) & df["parous"] & df["agebaby1"].isna()
-        n = missing.sum()
-        if n == 0:
-            continue
-
-        # find people in this cohort who have borne at least one child
-        donors = (df["birth_index"] == cohort) & df["parous"] & df["agebaby1"].notna()
-
-        # select their ages at first birth
-        agebaby1 = df.loc[donors, "agebaby1"]
-        low, high = np.percentile(agebaby1, [1, 99])
-        index = agebaby1.between(low, high)
-
-        # fill missing data with a random sample
-        sample = np.random.choice(agebaby1[index], size=n, replace=True)
-        df.loc[missing, "agebaby1"] = sample
-```
-
-```{code-cell} ipython3
-# fill_missing(sample)
 sample = drop_missing(sample)
 
 missing = sample["parous"] & sample["agebaby1"].isna()
@@ -176,7 +144,7 @@ def decorate_plot(**options):
 ```{code-cell} ipython3
 def plot_kmf_map(ax, kmf_map, cohorts, add_label=True, **options):
     """ """
-    palette = set_palette("hls", len(cohorts))
+    set_palette("hls", len(cohorts))
     for cohort in cohorts:
         series = kmf_map[cohort]
         label = f"{cohort+1900}s" if add_label else ""
@@ -192,10 +160,6 @@ plot_kmf_map(ax, nsfg_map, cohorts)
 decorate_plot()
 remove_spines()
 plt.tight_layout()
-```
-
-```{code-cell} ipython3
-
 ```
 
 ```{code-cell} ipython3
@@ -218,10 +182,3 @@ plt.tight_layout()
 plt.savefig(FIGURES / "borne23.jpg", dpi=300)
 ```
 
-```{code-cell} ipython3
-
-```
-
-```{code-cell} ipython3
-
-```

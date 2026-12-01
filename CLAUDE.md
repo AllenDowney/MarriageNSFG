@@ -29,7 +29,7 @@ archive/       vendored Think Stats, reference only -- nothing imports it
 
 ```bash
 make notebooks   # .md -> .ipynb
-make execute     # run in place, tolerating failures, with a per-notebook verdict
+make execute     # run in place, a verdict per notebook; fails if any has an error
 make markdown    # .ipynb -> .md, after editing in Jupyter
 make data        # rebuild data/interim from pdt-nsfg's data release
 ```
@@ -51,8 +51,6 @@ Never edit the `.ipynb` directly. Commit the `.md` and `.ipynb` together or they
 **Kaplan-Meier tails are unreliable when the risk set empties.** `make_kmf_map` truncates below `min_at_risk=10`. Without it, the youngest cohort ends on a single respondent and the curve jumps to 100%.
 
 **`marriage.py` and `utils.py` define six of the same names** — `underride`, `decorate`, `legend` (identical), and `value_counts`, `resample_rows_weighted`, `percentile_rows` (divergent). Notebooks importing both get whichever won the import. Unresolved; see Task 1.
-
-**`fertility.md` contains a bare `stop`** which halts execution deliberately. Cells after it are exploratory. `make execute` tolerates this; see Task 17.
 
 **pip can silently downgrade conda packages.** `environment.yml` installs some things with pip, and `lifelines` pins `pandas<3.0` — enough to pull pandas back from 3.0.6 to 2.3.3 while `conda list` still reports 3.0.6. Check `site-packages/*.dist-info`, not just `conda list`.
 

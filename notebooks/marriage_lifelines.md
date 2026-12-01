@@ -21,21 +21,16 @@ kernelspec:
 ```{code-cell} ipython3
 import pandas as pd
 
-from nsfg.paths import raw, interim, FIGURES
+from nsfg.paths import interim, FIGURES
 import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-from lifelines import KaplanMeierFitter
-
 from nsfg.utils import decorate
 from nsfg.utils import value_counts
-from nsfg.utils import round_into_bins
 from nsfg.utils import remove_spines
 
-from empiricaldist import Pmf, Cdf
-
-random_seed = 1
+from empiricaldist import Cdf
 ```
 
 ```{code-cell} ipython3
@@ -100,29 +95,6 @@ def drop_missing(df):
 ```
 
 ```{code-cell} ipython3
-def fill_missing(df):
-    for cohort in range(30, 110, 10):
-        # find people in this cohort who are married but have no agemarry
-        missing = (df["birth_index"] == cohort) & df["evrmarry"] & df["agemarry"].isna()
-        n = missing.sum()
-        if n == 0:
-            continue
-
-        # find people in this cohort who have been married once
-        donors = (df["birth_index"] == cohort) & df["evrmarry"] & df["agemarry"].notna()
-
-        # select their ages when married
-        agemarry = df.loc[donors, "agemarry"]
-        low, high = np.percentile(agemarry, [1, 99])
-        index = agemarry.between(low, high)
-
-        # fill missing data with a random sample
-        sample = np.random.choice(agemarry[index], size=n, replace=True)
-        df.loc[missing, "agemarry"] = sample
-```
-
-```{code-cell} ipython3
-# fill_missing(sample)
 sample = drop_missing(sample)
 
 missing = sample["evrmarry"] & sample["agemarry"].isna()
@@ -179,7 +151,7 @@ def decorate_plot(subtitle="", **options):
 ```{code-cell} ipython3
 def plot_kmf_map(ax, kmf_map, cohorts, **options):
     """ """
-    palette = set_palette("nipy_spectral", len(cohorts), reverse=True)
+    set_palette("nipy_spectral", len(cohorts), reverse=True)
     for cohort in cohorts:
         series = kmf_map[cohort]
         label = f"{cohort+1900}s"
@@ -284,10 +256,6 @@ nsfg_map = {cohort: estimates.loc[cohort, "fraction"] for cohort in estimates.in
 ```
 
 ```{code-cell} ipython3
-
-```
-
-```{code-cell} ipython3
 cohorts = range(50, 110, 10)
 
 fig, ax = plt.subplots()
@@ -305,18 +273,3 @@ plot_estimates(
 plt.savefig(FIGURES / "marriage_male23.png", dpi=300)
 ```
 
-```{code-cell} ipython3
-
-```
-
-```{code-cell} ipython3
-
-```
-
-```{code-cell} ipython3
-
-```
-
-```{code-cell} ipython3
-
-```

@@ -21,10 +21,9 @@ kernelspec:
 ```{code-cell} ipython3
 import pandas as pd
 
-from nsfg.paths import raw, interim
+from nsfg.paths import interim
 import numpy as np
 import matplotlib.pyplot as plt
-import seaborn as sns
 
 from nsfg.utils import decorate, value_counts
 
@@ -503,6 +502,3 @@ inset = add_aibm_logo()
 savefig("nsfg_marriage", 6, [inset])
 ```
 
-```{code-cell} ipython3
-
-```

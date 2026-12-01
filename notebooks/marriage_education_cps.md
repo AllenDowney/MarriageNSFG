@@ -21,10 +21,9 @@ kernelspec:
 ```{code-cell} ipython3
 import pandas as pd
 
-from nsfg.paths import raw, interim
+from nsfg.paths import raw
 import numpy as np
 import matplotlib.pyplot as plt
-import seaborn as sns
 
 from nsfg.utils import decorate, value_counts
 
@@ -302,14 +301,6 @@ add_title(title, subtitle)
 decorate(xlabel='Birth year', ylim=ylim)
 ```
 
-```{code-cell} ipython3
-
-```
-
-```{code-cell} ipython3
-
-```
-
 ## Female respondents
 
 Load the data cleaned in `clean_nsfg.ipynb`
@@ -484,6 +475,3 @@ inset = add_aibm_logo()
 savefig("marriage_education_cps", 6, [inset])
 ```
 
-```{code-cell} ipython3
-
-```

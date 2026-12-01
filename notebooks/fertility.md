@@ -171,26 +171,6 @@ cfr.plot(label="CFR")
 decorate(ylabel="Completed Cohort Fertility Rate (CFR)")
 ```
 
-```{code-cell} ipython3
-
-```
-
-```{code-cell} ipython3
-
-```
-
-```{code-cell} ipython3
-
-```
-
-```{code-cell} ipython3
-
-```
-
-```{code-cell} ipython3
-
-```
-
 ## Female Data
 
 ```{code-cell} ipython3
@@ -316,18 +296,6 @@ def plot_table_with_errors(table, cohorts, ages):
         low, mean, high = (table[stat][cohort].reindex(ages) for stat in ["low", "mean", "high"])
         plt.fill_between(ages, low, high, alpha=0.15)
         plt.plot(ages, mean, label=cohort, alpha=0.6)
-```
-
-```{code-cell} ipython3
-from nsfg.marriage import underride
-
-
-def add_question_text(text, **options):
-    underride(
-        options, ha="left", va="bottom", color="0.2", fontname="PT Sans", fontsize=9
-    )
-    ax = plt.gca()
-    ax.text(0.04, 0.05, text, transform=ax.transAxes, **options)
 ```
 
 ```{code-cell} ipython3
@@ -979,82 +947,4 @@ savefig(11, inset)
 
 ```{code-cell} ipython3
 df_pivot.loc[[2007, 2021], "United States"]
-```
-
-```{code-cell} ipython3
-stop
-```
-
-## Modeling attempts
-
-```{code-cell} ipython3
-subset = df.query("birth_index >= 60").copy()
-subset["sqrt_parity"] = np.sqrt(subset["parity"])
-subset["age2"] = (subset["ager"] - 30) ** 2
-subset["age3"] = (subset["ager"] - 30) ** 3
-```
-
-```{code-cell} ipython3
-from scipy.special import logit
-
-middle = subset.query("age_group >= 21 and age_group <= 33")
-intent_series = middle.groupby("parity")["intent_yes"].mean()
-x = np.sqrt(intent_series.index)
-y = logit(intent_series)
-plt.plot(x, y)
-```
-
-```{code-cell} ipython3
-intention = subset.query("age_group <= 21").groupby("birth_index")["addexp"].mean()
-intention
-```
-
-```{code-cell} ipython3
-subset["intention"] = intention[subset["birth_index"]].values
-subset["intention"].mean()
-```
-
-```{code-cell} ipython3
-
-```
-
-```{code-cell} ipython3
-import statsmodels.formula.api as smf
-
-formula = "intent_yes ~ ager + sqrt_parity + C(birth_index)"
-results = smf.logit(formula=formula, data=subset).fit()
-
-results.summary()
-```
-
-```{code-cell} ipython3
-subset["parity"].mean(), subset["parity"].var()
-```
-
-```{code-cell} ipython3
-formula = "sqrt_parity ~ ager + age2 + age3 + C(birth_index)"
-results = smf.ols(formula=formula, data=subset).fit()
-
-results.summary()
-```
-
-```{code-cell} ipython3
-pred_df = pd.DataFrame(dtype=float)
-pred_df["ager"] = np.arange(15, 51, 3)
-pred_df["age2"] = (pred_df["ager"] - 30) ** 2
-pred_df["age3"] = (pred_df["ager"] - 30) ** 3
-pred_df["birth_index"] = 100
-
-pred = results.predict(pred_df) ** 2
-pred = pd.Series(pred.values, pred_df["ager"])
-```
-
-```{code-cell} ipython3
-table = make_table(design, "parity", mask=df["birth_index"] >= 60)
-table["mean"]["2000s"].plot()
-pred.plot()
-```
-
-```{code-cell} ipython3
-
 ```

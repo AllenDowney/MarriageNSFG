@@ -21,11 +21,8 @@ kernelspec:
 ```{code-cell} ipython3
 import pandas as pd
 
-from nsfg.paths import raw, interim
+from nsfg.paths import interim
 import numpy as np
-import seaborn as sns
-
-import math
 
 import matplotlib.pyplot as plt
 
@@ -1347,6 +1344,3 @@ df2.to_csv(interim("marriage_nsfg_male.csv.gz"), index=False, compression="gzip"
 !ls -lh marriage_nsfg_*.csv.gz
 ```
 
-```{code-cell} ipython3
-
-```

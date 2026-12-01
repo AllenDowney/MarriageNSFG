@@ -45,16 +45,16 @@ markdown:
 	  jupytext --to md:myst -o $(NB_DIR)/$$nb.md $(NB_DIR)/$$nb.ipynb || exit 1; \
 	done
 
-## Execute every notebook. Failures are tolerated so that one parked notebook
-## does not stop the rest; the summary says which ran clean. See Task 17.
+## Execute every notebook and summarize each; fail if any had an error.
+## Every notebook runs even after one fails, so the summary is complete.
 execute: notebooks
-	@for nb in $(NOTEBOOKS); do \
+	@failed=0; for nb in $(NOTEBOOKS); do \
 	  printf '  %-26s ' $$nb; \
-	  jupyter nbconvert --execute --inplace --allow-errors \
-	      $(NB_DIR)/$$nb.ipynb >/dev/null 2>&1 \
-	    && python scripts/check_notebook.py $(NB_DIR)/$$nb.ipynb \
-	    || echo "FAILED TO RUN"; \
-	done
+	  if jupyter nbconvert --execute --inplace --allow-errors \
+	      $(NB_DIR)/$$nb.ipynb >/dev/null 2>&1; then \
+	    python scripts/check_notebook.py $(NB_DIR)/$$nb.ipynb || failed=1; \
+	  else echo "FAILED TO RUN"; failed=1; fi; \
+	done; exit $$failed
 
 ## clean_nsfg is the hub: it reads pdt-nsfg's data release (nsfg.paths) and writes data/interim
 data:

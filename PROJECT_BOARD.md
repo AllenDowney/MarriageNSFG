@@ -11,7 +11,7 @@ Open:
 - Task 22: Read the NSFG through pdt-nsfg — in progress. Each table is one `pdt.load` request to pdt-nsfg's data release (now `data-2026-12-01.1`, toolkit v0.2.19), harmonized in one function, using pdt-nsfg's derived variables where it has them; cycle 13 (2024-2025) is in. Figures re-rendered with fonts installed (3cc06e6, then with cycle 13). Extracts published as release `data-2026-12-01.1` (from 8c02615: cycles 3-13, with `stratum` and `psu`). Remaining: pdt-nsfg #4's divorce and separation date concepts, #5 and #7.
 - Task 18: Age at marriage is interval-censored from cycle 10 — reframed; `nsfg/intervals.py` written, estimator choice open.
 - Task 16: Weighted analysis instead of bootstrap resampling — done (2026-12-01); extracts published as `data-2026-12-01.1`. Estimates are weighted with design-based intervals (`nsfg/design.py`), tested against R's survey package; bands are 1.2–1.9x the bootstrap's, which understated them.
-- Task 17: Clean up `stop` cells and dead code so every notebook executes end to end — not started. `fertility` has 2 known errors (the `stop` and the cell after it); Task 16 fixed a third.
+- Task 17: Clean up `stop` cells and dead code so every notebook executes end to end — done (2026-12-01). Every notebook runs clean, and `make execute` fails if one doesn't.
 - Task 10: Consolidated codebook metadata — not started, and probably superseded by pdt-nsfg's metadata once Task 22 is done.
 
 Done:
@@ -886,47 +886,14 @@ The resampling did two jobs: applying the weights, and producing intervals. Weig
 
 ## Task 17: Clean up `stop` cells and dead code so every notebook executes end to end
 
-**Status:** Not started.
+Status: done (2026-12-01).
 
-**Context:** `notebooks/fertility.md` contains a bare `stop` statement, which
-raises `NameError` and halts execution. It sits immediately after the last
-published figure (`savefig(11, inset)`) and is followed by a markdown heading,
-"## Modeling attempts". So it marks the boundary between the published analysis
-and exploratory work.
+`fertility.md` ended in a bare `stop` that raised `NameError`, so its tail read as failure whether it was parked because slow or because dead. The goal was that every notebook executes the code it should and contains no dead code.
 
-A `stop` is used here for two different reasons, and they need different fixes:
-
-1. **The code below is slow** and should not be re-run every time.
-2. **The code below is broken or obsolete** and no longer belongs.
-
-Only fertility has one today, but the same ambiguity is what left it looking
-broken: of its original 36 errors, 33 were real gaps that have been fixed, and
-the last few are cells past the `stop` that were never meant to run. Nothing in
-the notebook distinguishes "parked because slow" from "parked because dead", so
-the whole tail reads as failure.
-
-**Goal:** every notebook executes the code it should, and contains no dead code.
-
-### Scope
-
-- [ ] Go through everything after the `stop` in `fertility.md` and classify each
-      cell as slow-but-wanted, or obsolete
-- [ ] Delete the obsolete cells outright
-- [ ] For slow-but-wanted work, replace `stop` with something honest — a
-      parameter that skips the section, a cached intermediate, or moving it to
-      its own notebook — rather than an exception
-- [ ] Resolve the last real failure in `fertility.md`: `KeyError: 37` at the
-      "Percent who have received surgical sterilization" figure, which is before
-      the `stop` and so genuinely broken
-- [ ] Sweep the other notebooks for dead code, not just `stop` cells
-- [ ] Once nothing is parked behind an exception, make `make execute` strict
-      again so a real failure is loud
-
-### Interim
-
-`make execute` tolerates failures and prints a per-notebook summary, so one
-parked notebook no longer prevents the others from running. That is a
-workaround, not the goal.
+- The `stop` guarded a "Modeling attempts" section: an unweighted logit of `intent_yes` and an OLS of the square root of parity, neither slow, neither published. Its last cell asked for a `"2000s"` column that `fertility`'s three-year birth groups never had. Allen chose to delete it; git history keeps it.
+- `KeyError: 37` at the surgical sterilization figure was fixed under Task 16 (the plot skips cohorts a table lacks).
+- Dead code across the notebooks: `fill_missing` in both survival notebooks (its call was commented out), `add_question_text` in `intent` and `fertility`, the unused `rows, cols` and commented `set_palette` in `intent`'s `plot_table`, `random_seed`, unused imports (`raw`, `KaplanMeierFitter`, `round_into_bins`, `Pmf`, `seaborn`, `math`), and 21 empty cells; 256 lines in all. Every figure is byte-identical afterwards. `ruff`'s remaining F401s (`pd`, `interim` in the survival notebooks) are false positives: they are used in `%time` lines.
+- `make execute` still runs every notebook and prints a verdict for each, then exits 1 if any had an error; `scripts/check_notebook.py` exits 1 on an error cell. All seven run clean, `fertility` for the first time.
 
 ---
 
