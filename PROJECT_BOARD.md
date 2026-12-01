@@ -10,7 +10,7 @@ Open:
 
 - Task 22: Read the NSFG through pdt-nsfg — in progress. Each table is one `pdt.load` request to pdt-nsfg's data release (now `data-2026-12-01.1`, toolkit v0.2.19), harmonized in one function, using pdt-nsfg's derived variables where it has them; cycle 13 (2024-2025) is in. Figures re-rendered with fonts installed (3cc06e6, then with cycle 13). Extracts published as release `data-2026-12-01.1` (from 8c02615: cycles 3-13, with `stratum` and `psu`). Remaining: pdt-nsfg #4's divorce and separation date concepts, #5 and #7.
 - Task 18: Age at marriage is interval-censored from cycle 10 — reframed; `nsfg/intervals.py` written, estimator choice open.
-- Task 16: Weighted analysis instead of bootstrap resampling — done in code (2026-12-01); the extracts release and the blog post's method text wait on Allen. Estimates are weighted with design-based intervals (`nsfg/design.py`), tested against R's survey package; bands are 1.2–1.9x the bootstrap's, which understated them.
+- Task 16: Weighted analysis instead of bootstrap resampling — done (2026-12-01); extracts published as `data-2026-12-01.1`. Estimates are weighted with design-based intervals (`nsfg/design.py`), tested against R's survey package; bands are 1.2–1.9x the bootstrap's, which understated them.
 - Task 17: Clean up `stop` cells and dead code so every notebook executes end to end — not started. `fertility` has 2 known errors (the `stop` and the cell after it); Task 16 fixed a third.
 - Task 10: Consolidated codebook metadata — not started, and probably superseded by pdt-nsfg's metadata once Task 22 is done.
 
@@ -850,7 +850,7 @@ today: it was work in progress, and the notebook and the pipeline drifted apart.
 
 ## Task 16: Replace bootstrap resampling with weighted analysis where the CIs allow it
 
-Status: done in code (2026-12-01, 2d0b105 to 781bf16). Waiting on Allen: a new extracts release with `stratum` and `psu`, and the method text in `jb/agentic_data_science.md`.
+Status: done (2026-12-01, 2d0b105 to 781bf16). The extracts with `stratum` and `psu` are release `data-2026-12-01.1`. `jb/agentic_data_science.md` needs no change: its figures are frozen copies in `jb/figs/`, so its bootstrap wording still matches them.
 
 The resampling did two jobs: applying the weights, and producing intervals. Weighted point estimates replace the first exactly; for the second, the bootstrap was not the conservative choice it looked like. Drawing respondents in proportion to their weight and then averaging gives a spread based on the raw sample size, so it misses the precision lost to unequal weights, and it ignores the clustered design entirely. Its bands were too narrow.
 
@@ -880,8 +880,6 @@ The resampling did two jobs: applying the weights, and producing intervals. Weig
 
 ### Left
 
-- A new extracts release: the notebooks need `stratum` and `psu`, which `data-2026-12-01` lacks.
-- `jb/agentic_data_science.md` describes "a 90% bootstrap interval" and "bootstrap spread"; the figures it shows now come from design-based intervals.
 - `marriage_lifelines` and `agebaby_lifelines` keep `fill_missing`, which draws at random but is never called.
 
 ---
@@ -1307,7 +1305,7 @@ Published the extracts as release `data-2026-12-01`, built at 1326204 from pdt-n
 - d60c522: pdt-nsfg's `EVRMARRY_H`, `MAREND01_H`, the decoded 1982 and 1988 dates (`_H`), and `first_marriage_date` for 1988 replace `_decode_month_unknown`, the 1988 first-marriage fallback, and the per-release ever-married and marriage-end code. The release list is pinned, so a new cycle is added on purpose. Against 0aff5b4: 4 women in 1988 lose a first-marriage date. They married more than once and NCHS left the date blank; the old fallback gave them their current marriage's date, a later marriage. Cohort tables moved at most 0.04 points.
 - 609193b: cycle 13 (2024-2025), new in that data release: 5,782 women (2,493 ever married), 4,624 men (1,609). Every variable read is there but `NCHILDHH`; NCHS's FAQ says 2022-2023 and 2024-2025 combine. Cycles 3-12 unchanged.
 - 6564835: everything re-run on 1982-2025, with `marriage_by_cohort_{sex}_comparison.png`: the previous estimates (437fb76, kept in `figures/previous/`) in gray under the new ones. Matched by age, women's estimates differ by under a point at 98.6% of ages (largest 2.5, 1980s at 42); men's up to 2.9 at the young end. The 1990s cohort now reaches 35 (women 62.5% married, 90% interval 58.4-66.6) and 34 (men 57.3%, 52.8-61.8).
-- cf994bb: draft post `jb/marriage_2024_2025.md`, in the site's table of contents, not deployed.
+- cf994bb, then Allen's revisions: post `jb/marriage_2024_2025.md` announcing the results; Allen is posting it on his blog (2026-12-01).
 
 Waiting on: pdt-nsfg #4 (divorce and separation date concepts), #5, #7.
 
