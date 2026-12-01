@@ -251,6 +251,10 @@ def _km_influence(T, E, w, grid, breslow=False):
     unweighted number still at risk at each grid age."""
     times = np.unique(T[E])
     Ts = np.sort(T)
+    at_risk_n = len(T) - np.searchsorted(Ts, grid, "left")
+    if len(times) == 0:
+        # no events: the curve stays at 1 and nobody moves it
+        return np.ones(len(grid)), np.zeros((len(T), len(grid))), at_risk_n
     ws = w[np.argsort(T)]
     before = np.concatenate([[0.0], np.cumsum(ws)])[np.searchsorted(Ts, times, "left")]
     Y = ws.sum() - before

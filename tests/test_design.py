@@ -167,3 +167,13 @@ def test_difference_equals_mean_of_differences(sample):
     direct = design.mean("diff", "group")
     np.testing.assert_allclose(diff["mean"].to_numpy(), direct["mean"].to_numpy(), rtol=1e-12)
     np.testing.assert_allclose(diff["se"].to_numpy(), direct["se"].to_numpy(), rtol=1e-12)
+
+
+def test_km_group_with_no_events(sample):
+    """A group where nobody has the event (a cohort too young to marry)."""
+    d = sample.copy()
+    d.loc[d["group"] == 1, "observed"] = False
+    k = Design(d).km("duration", "observed", GRID, by="group", min_at_risk=None)
+    assert (k.loc[1, "fraction"] == 0).all()
+    assert (k.loc[1, "se"] == 0).all()
+    assert (k.loc[0, "fraction"] > 0).all()
