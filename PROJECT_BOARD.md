@@ -8,7 +8,7 @@ Cycle 12 (2022–2023) is in, the history is purged, and the harmonized extracts
 
 Open:
 
-- Task 22: Read the NSFG through pdt-nsfg — in progress. The readers read pdt-nsfg's data release `data-2026-11-30.1` through `pdt.load`, so a clone needs no pdt-nsfg checkout; outputs checked against the f30073b baseline and the notebooks re-executed (2026-11-30). Since then each table is read from pdt-nsfg in one request and harmonized in one function (phase 2, below), with `caseid` throughout. Remaining: the figures, a new extracts release (ask Allen first), and pdt-nsfg #4–#7.
+- Task 22: Read the NSFG through pdt-nsfg — in progress. The readers read pdt-nsfg's data release `data-2026-11-30.1` through `pdt.load`, so a clone needs no pdt-nsfg checkout; outputs checked against the f30073b baseline and the notebooks re-executed (2026-11-30). Since then each table is read from pdt-nsfg in one request and harmonized in one function (phase 2, below), with `caseid` throughout. Extracts republished as release `data-2026-12-01` (2026-12-01, from 1326204). Remaining: the figures, and pdt-nsfg #4–#7.
 - Task 18: Age at marriage is interval-censored from cycle 10 — reframed; `nsfg/intervals.py` written, estimator choice open.
 - Task 16: Weighted analysis instead of bootstrap resampling, where the CIs allow it — not started.
 - Task 17: Clean up `stop` cells and dead code so every notebook executes end to end — not started. `fertility` has 3 known errors.
@@ -1315,6 +1315,8 @@ Also learned: a check on pandas' nullable types (`(a > 0) != (b == 1)`, then `.s
 Allen kept 2a671b7 (2026-12-01), and the phase 2 commits are pushed.
 
 Toolkit v0.2.18: `missing_by` replaces the second request, so each table really is one `pdt.load`. Men's TIMESMAR and EVRCHILN are wanted both plain and with inapplicable as 0; neither ever answers 0 in any release, so the plain column is the other with 0 set back to missing, and `load_nsfg` asserts no other variable is wanted both ways. Extracts hash-identical to d22f88d; tests and validators pass.
+
+Published the extracts as release `data-2026-12-01`, built at 1326204 from pdt-nsfg `data-2026-11-30.2` with toolkit v0.2.18; `scripts/download_nsfg.py` points to it, and a fresh download verifies. Frame hashes: women 11616495807809742134, men 14221704863110085285.
 
 Waiting on: pdt-nsfg #4–#7.
 

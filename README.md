@@ -23,7 +23,7 @@ Nothing needs to be built first. `nsfg.marriage` reads each table, every cycle a
 
 Anyone using the NSFG data agrees to the [NCHS Data User Agreement](https://www.cdc.gov/nchs/policy/data-user-agreement.html): statistical analysis only, and no attempt to identify respondents. The IPUMS extracts are kept out of git because IPUMS terms forbid redistribution, and CPS and IPUMS extracts must be requested from those providers directly. `data/` is gitignored and was purged from this repo's history in September 2026.
 
-To run the analysis notebooks without building anything, download the harmonized extracts instead: about 6 MB, published as the [`data-2026-11-10` release](https://github.com/AllenDowney/MarriageNSFG/releases/tag/data-2026-11-10) and checked against SHA-256 sums. That release predates the switch to pdt-nsfg; see Task 22 on the project board for how the extracts changed.
+To run the analysis notebooks without building anything, download the harmonized extracts instead: about 6 MB, published as the [`data-2026-12-01` release](https://github.com/AllenDowney/MarriageNSFG/releases/tag/data-2026-12-01) and checked against SHA-256 sums.
 
 ```bash
 python scripts/download_nsfg.py --i-accept-nchs-terms   # into data/interim

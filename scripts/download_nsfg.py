@@ -36,15 +36,15 @@ DATA_INTERIM = REPO_ROOT / "data" / "interim"
 
 # Harmonized extracts written by notebooks/clean_nsfg, published as a release.
 # A new release means a new tag and new checksums here; see the README.
-EXTRACTS_TAG = "data-2026-11-10"
+EXTRACTS_TAG = "data-2026-12-01"
 EXTRACTS_URL = (
     "https://github.com/AllenDowney/MarriageNSFG/releases/download/" + EXTRACTS_TAG
 )
 EXTRACTS = {
-    "FemMarriageData.parquet": "fa140b273ffe64158cd08302bf5b80b1bf92295910b0c3372f36e19ea9f6cca4",
-    "MaleMarriageData.parquet": "760fc767da1bb3922839f2a0237347570f1be8a30a9500736065eefc8344d977",
-    "marriage_nsfg_female.csv.gz": "af34083fb39c1c3a44747bc2a17fad12274da14a4d73764653b5fabe35f7debd",
-    "marriage_nsfg_male.csv.gz": "35e07991e1a918925fbb3bc3d598c695d450cfb085f3d2d8aa54e65fab1b02a6",
+    "FemMarriageData.parquet": "1c75d64903a38462a42ccb678ee3a73a4fd928b4c11244964a79e8ed41f7be16",
+    "MaleMarriageData.parquet": "7fedf722234a39c36cc38b110b628ab4994a027b183eb17dfbc54d96de6fb1fa",
+    "marriage_nsfg_female.csv.gz": "894be2463942c33110809ef422dad891fd92bb37dd58dcad37763f04f0eb87db",
+    "marriage_nsfg_male.csv.gz": "c5014d1688f6ad4346f60d528c8563c2feff85c50e51f38276e48da88d97d0bb",
 }
 
 TERMS = """
