@@ -1,0 +1,250 @@
+"""Weighted estimates with design-based standard errors, pooled over cycles.
+
+This replaces bootstrap resampling (Task 16). Resampling respondents in
+proportion to their weight and then averaging gets the point estimate right,
+but its spread reflects the raw sample size: it misses the precision lost to
+unequal weights and to the clustered sample, so its bands are too narrow.
+Here the point estimate is the weighted one, and its variance comes from
+Taylor linearization over the survey's strata and PSUs, the method of R's
+`survey` package, which these functions match to machine precision (see
+tests/test_design.py). One difference: svykm(se = TRUE) estimates the curve
+as exp(-cumulative hazard), not the product limit; `km` gives the product
+limit, as lifelines and the notebooks did, and matches svykm when asked for
+its form.
+
+Pooling: weights are scaled within each cycle to average 1, so each cycle
+counts in proportion to its sample size, as in `resample_by_cycle`. Strata
+are unique by cycle and cycles are independent samples. A stratum with a
+single PSU is centered at the grand mean, which is 0 for a linearized
+statistic (R: options(survey.lonely.psu = "adjust")).
+
+1988 and 1995 publish no strata or PSUs. Their respondents are treated as
+their own PSUs, one stratum per cycle, which accounts for the weights but not
+the clustering, and that part of the variance is multiplied by the clustering
+ratio measured on the cycles that do have a design, for the same statistic:
+(their design variance) / (their variance with respondents as PSUs).
+
+Usage:
+
+    design = Design(df)
+    design.mean("parity", by=["age_group", "birth_index"])
+    design.km("duration", "observed", grid, by="birth_index")
+"""
+
+import numpy as np
+import pandas as pd
+from scipy.stats import t as student_t
+
+
+class Design:
+    """The survey design of a pooled NSFG frame.
+
+    df: respondents from any cycles, with weight, stratum and PSU columns
+        (NaN stratum where a cycle publishes none). Pass the whole sample and
+        select with `mask`, so every PSU is counted, including those with no
+        one in the subpopulation.
+    """
+
+    def __init__(
+        self,
+        df,
+        weight="finalwgt",
+        stratum="stratum",
+        psu="psu",
+        cycle="cycle",
+        caseid="caseid",
+    ):
+        self.df = df
+        self.weight = (df[weight] / df.groupby(cycle)[weight].transform("mean")).to_numpy(float)
+        self.has_design = df[stratum].notna().to_numpy()
+        cyc = df[cycle].astype(int).astype(str)
+        h = np.where(
+            self.has_design,
+            cyc + ":" + df[stratum].astype("Int64").astype(str),
+            cyc + ":none",
+        )
+        c = np.where(
+            self.has_design,
+            h + ":" + df[psu].astype("Int64").astype(str),
+            h + ":" + df[caseid].astype("Int64").astype(str),
+        )
+        self.h_codes, h_names = pd.factorize(h)
+        self.c_codes, _ = pd.factorize(c)
+        # PSUs per stratum, in the whole sample
+        pairs = pd.DataFrame({"h": self.h_codes, "c": self.c_codes}).drop_duplicates()
+        self.n_h = np.bincount(pairs["h"], minlength=len(h_names))
+        self.h_designed = ~pd.Index(h_names).str.endswith(":none")
+        self.cycle_codes, _ = pd.factorize(cyc)
+        designed = self.h_designed
+        self.dof = int(self.n_h[designed].sum() - designed.sum())
+
+    def quantile(self, conf):
+        return student_t.ppf(1 - (1 - conf) / 2, self.dof)
+
+    def _within(self, u, h, c, n_h):
+        """Per-stratum variance of PSU totals; u is (len(rows), k)."""
+        k = u.shape[1]
+        n_c = c.max() + 1 if len(c) else 0
+        tot = np.zeros((n_c, k))
+        np.add.at(tot, c, u)
+        c_h = np.zeros(n_c, dtype=int)
+        c_h[c] = h
+        s1 = np.zeros((len(n_h), k))
+        s2 = np.zeros((len(n_h), k))
+        np.add.at(s1, c_h, tot)
+        np.add.at(s2, c_h, tot**2)
+        nh = n_h[:, None].astype(float)
+        lonely = nh == 1
+        safe = np.where(nh < 2, 2.0, nh)
+        within = np.where(lonely, s2, (s2 - s1**2 / safe) * safe / (safe - 1))
+        # a stratum with no PSUs here (a cycle left out) contributes nothing
+        return np.where(nh == 0, 0.0, within)
+
+    def variance(self, u, rows):
+        """Design variance of k linearized statistics.
+
+        u: (len(rows), k), each row's contribution; rows not listed contribute 0
+        rows: positions in df
+        returns: (variance array of length k, clustering ratio used for 1988/1995)
+        """
+        h = self.h_codes[rows]
+        c = self.c_codes[rows]
+        within = self._within(u, h, c, self.n_h)
+        designed = within[self.h_designed].sum(axis=0)
+        undesigned = within[~self.h_designed].sum(axis=0)
+        ratio = 1.0
+        if undesigned.any():
+            # the designed cycles' variance with respondents as PSUs, one
+            # stratum per cycle, to measure what clustering adds
+            d = self.has_design[rows]
+            cyc = self.cycle_codes[rows][d]
+            n_cyc = np.bincount(self.cycle_codes[self.has_design], minlength=self.cycle_codes.max() + 1)
+            srs = self._within(u[d], cyc, np.arange(d.sum()), n_cyc).sum()
+            if srs > 0:
+                ratio = designed.sum() / srs
+        return designed + ratio * undesigned, ratio
+
+    def mean(self, var, by, conf=0.84, mask=None):
+        """Weighted mean of `var` in each cell of `by`, with a design-based interval.
+
+        returns: DataFrame indexed by `by`: mean, se, low, high, n (respondents)
+        """
+        df = self.df
+        by = [by] if isinstance(by, str) else list(by)
+        ok = df[[var] + by].notna().all(axis=1).to_numpy() & ~np.isnan(self.weight)
+        if mask is not None:
+            ok &= np.asarray(mask, dtype=bool)
+        rows = np.flatnonzero(ok)
+        cells = df.iloc[rows][by]
+        cell_codes, cell_index = pd.MultiIndex.from_frame(cells).factorize()
+        cell_index = cell_index.set_names(by)
+        y = df[var].to_numpy(float)[rows]
+        w = self.weight[rows]
+        k = len(cell_index)
+        W = np.bincount(cell_codes, weights=w, minlength=k)
+        m = np.bincount(cell_codes, weights=w * y, minlength=k) / W
+        u = np.zeros((len(rows), k))
+        u[np.arange(len(rows)), cell_codes] = w * (y - m[cell_codes]) / W[cell_codes]
+        v, ratio = self.variance(u, rows)
+        se = np.sqrt(v)
+        q = self.quantile(conf)
+        out = pd.DataFrame(
+            {
+                "mean": m,
+                "se": se,
+                "low": m - q * se,
+                "high": m + q * se,
+                "n": np.bincount(cell_codes, minlength=k),
+            },
+            index=cell_index if len(by) > 1 else cell_index.get_level_values(0),
+        )
+        if np.isin(y, (0, 1)).all():
+            out["low"] = out["low"].clip(lower=0)
+            out["high"] = out["high"].clip(upper=1)
+        out.attrs["clustering_ratio"] = ratio
+        return out.sort_index()
+
+    def km(
+        self, duration, observed, grid, by=None, conf=0.84, mask=None, min_at_risk=10, _breslow=False
+    ):
+        """Weighted Kaplan-Meier fraction with the event by each age in `grid`.
+
+        The standard error comes from the curve's influence function: for
+        respondent i, d S(t) / d w_i = S(t) * sum over event times t_j <= t of
+        (Y_ij h_j - dN_ij) / (Y_j (1 - h_j)), with Y the weighted risk set and
+        h the hazard, summed over PSUs as in `mean`.
+
+        min_at_risk: drop ages where fewer respondents than this are still at
+            risk, as `utils.make_kmf_map` does; None keeps every age
+        _breslow: exp(-cumulative hazard) instead of the product limit, which
+            is what R's svykm(se = TRUE) computes; for tests against it
+        returns: DataFrame indexed by (by, t), or t: fraction, se, low, high, at_risk
+        """
+        df = self.df
+        grid = np.asarray(grid, dtype=float)
+        ok = df[[duration, observed]].notna().all(axis=1).to_numpy() & ~np.isnan(self.weight)
+        if mask is not None:
+            ok &= np.asarray(mask, dtype=bool)
+        groups = [(None, np.flatnonzero(ok))] if by is None else [
+            (key, np.flatnonzero(ok & (df[by] == key).to_numpy()))
+            for key in np.sort(df.loc[ok, by].dropna().unique())
+        ]
+        q = self.quantile(conf)
+        frames = []
+        for key, rows in groups:
+            T = df[duration].to_numpy(float)[rows]
+            E = df[observed].to_numpy(bool)[rows]
+            w = self.weight[rows]
+            S_g, infl, at_risk_n = _km_influence(T, E, w, grid, _breslow)
+            v, _ = self.variance(w[:, None] * infl, rows)
+            se = np.sqrt(v)
+            frac = 1 - S_g
+            f = pd.DataFrame(
+                {
+                    "fraction": frac,
+                    "se": se,
+                    "low": np.clip(frac - q * se, 0, 1),
+                    "high": np.clip(frac + q * se, 0, 1),
+                    "at_risk": at_risk_n,
+                },
+                index=pd.Index(grid, name="t"),
+            )
+            if min_at_risk:
+                f = f[f["at_risk"] >= min_at_risk]
+            if by is not None:
+                f = pd.concat({key: f}, names=[by])
+            frames.append(f)
+        return pd.concat(frames)
+
+
+def _km_influence(T, E, w, grid, breslow=False):
+    """Weighted KM survival at `grid`, each unit's influence on it, and the
+    unweighted number still at risk at each grid age."""
+    times = np.unique(T[E])
+    Ts = np.sort(T)
+    ws = w[np.argsort(T)]
+    before = np.concatenate([[0.0], np.cumsum(ws)])[np.searchsorted(Ts, times, "left")]
+    Y = ws.sum() - before
+    d = np.bincount(np.searchsorted(times, T[E]), weights=w[E], minlength=len(times))
+    h = d / Y
+    if breslow:
+        S, a = np.exp(-np.cumsum(h)), 1 / Y
+    else:
+        S = np.cumprod(1 - h)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            a = np.where(h < 1, 1 / (Y * (1 - h)), 0.0)
+    cum_ya = np.cumsum(h * a)
+    g = np.searchsorted(times, grid, "right") - 1  # last event time <= each grid age
+    S_g = np.where(g >= 0, S[np.clip(g, 0, None)], 1.0)
+    # unit i is at risk at event times up to its own T_i
+    last = np.searchsorted(times, T, "right") - 1
+    lim = np.minimum(last[:, None], g[None, :])
+    yterm = np.where(lim >= 0, cum_ya[np.clip(lim, 0, None)], 0.0)
+    own = np.searchsorted(times, T)
+    dterm = np.where(
+        E[:, None] & (T[:, None] <= grid[None, :]),
+        a[np.clip(own, 0, max(len(a) - 1, 0))][:, None] if len(a) else 0.0,
+        0.0,
+    )
+    at_risk_n = len(T) - np.searchsorted(Ts, grid, "left")
+    return S_g, S_g[None, :] * (yterm - dterm), at_risk_n
