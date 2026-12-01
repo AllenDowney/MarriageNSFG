@@ -16,10 +16,6 @@ import pandas as pd
 
 from nsfg.paths import raw, interim, FIGURES
 import numpy as np
-
-# resampling draws from numpy's global generator; seeded so a re-run
-# reproduces the same estimates and figures
-np.random.seed(17)
 import matplotlib.pyplot as plt
 
 from nsfg.utils import decorate, value_counts
@@ -241,24 +237,45 @@ df["child_yes"] = np.where(df["parity"].isna(), np.nan, df["parity"] > 0)
 pd.crosstab(df["birth_group"], df["cycle"])
 ```
 
-### Resampling
+### Survey design
+
+Estimates are weighted, with intervals from each cycle's strata and PSUs (`nsfg.design`), rather than from resampling (Task 16).
 
 ```{code-cell} ipython3
-from nsfg.utils import resample_by_cycle
+from nsfg.design import Design, independent_difference
 
-sample = resample_by_cycle(df)
+design = Design(df)
 ```
 
 ```{code-cell} ipython3
-table = sample.groupby(["age_group", "birth_group"])["parity"].agg(["sum", "count"])
+table = df.groupby(["age_group", "birth_group"])["parity"].agg(["sum", "count"])
 ```
 
 ```{code-cell} ipython3
-def make_table(df, var, drop_cols=[]):
-    table = df.groupby(["age_group", "birth_group"])[var].mean().unstack()
-    if drop_cols:
-        table.drop(columns=drop_cols, errors="ignore", inplace=True)
-    return table
+BY = ["age_group", "birth_group"]
+
+
+def label_cohorts(est, drop_cols):
+    """Estimates by (age_group, birth_group) -> columns (stat, cohort)."""
+    table = est[["mean", "low", "high"]].unstack("birth_group")
+    return table.drop(columns=drop_cols, level="birth_group", errors="ignore")
+
+
+def make_table(design, var, drop_cols=[], mask=None):
+    """Weighted mean of var by age group and cohort, with an 84% interval:
+    non-overlapping intervals correspond to a difference significant at about 5%."""
+    return label_cohorts(design.mean(var, BY, mask=mask), drop_cols)
+
+
+def make_difference_table(design, var1, var2, drop_cols=[]):
+    """var2 - var1, answered by the same respondents."""
+    return label_cohorts(design.difference(var1, var2, BY), drop_cols)
+
+
+def make_gender_table(design1, design2, var, drop_cols=[]):
+    """Men (design2) minus women (design1), independent samples."""
+    est = independent_difference(design1.mean(var, BY), design2.mean(var, BY))
+    return label_cohorts(est, drop_cols)
 ```
 
 ```{code-cell} ipython3
@@ -269,13 +286,13 @@ def plot_table(table):
 ```
 
 ```{code-cell} ipython3
-table = make_table(sample, "parity")
-cohorts = table.columns
+table = make_table(design, "parity")
+cohorts = table["mean"].columns
 ages = table.index
 ```
 
 ```{code-cell} ipython3
-plot_table(table)
+plot_table(table["mean"])
 title = "Title"
 subtitle = "Subtitle"
 add_title(title, subtitle)
@@ -290,24 +307,15 @@ None
 ```
 
 ```{code-cell} ipython3
-from nsfg.utils import percentile_rows
-
-
-def plot_table_with_errors(tables, cohorts, ages):
-    table = tables[0]
-    rows, cols = table.shape
-    # set_palette("nipy_spectral", len(cohorts), reverse=True)
-
+def plot_table_with_errors(table, cohorts, ages):
+    # the 84% interval, so non-overlapping corresponds to
+    # a difference that's significant at 5% level
     for cohort in cohorts:
-        frame = pd.DataFrame(columns=ages)
-        for i, table in enumerate(tables):
-            frame.loc[i] = table[cohort]
-
-        # using the 84% CI, so non-overlapping corresponds to
-        # a difference that's significant at 5% level
-        low, median, high = percentile_rows(frame, [8, 50, 92])
+        if cohort not in table["mean"]:
+            continue
+        low, mean, high = (table[stat][cohort].reindex(ages) for stat in ["low", "mean", "high"])
         plt.fill_between(ages, low, high, alpha=0.15)
-        plt.plot(ages, median, label=cohort, alpha=0.6)
+        plt.plot(ages, mean, label=cohort, alpha=0.6)
 ```
 
 ```{code-cell} ipython3
@@ -323,26 +331,14 @@ def add_question_text(text, **options):
 ```
 
 ```{code-cell} ipython3
-def summarize_age_groups(df, var, age_groups):
-    columns = np.sort(df["birth_index"].unique())
-    res = pd.DataFrame(dtype=float, columns=columns)
-
-    for i in range(101):
-        sample = resample_by_cycle(df).query("age_group in @age_groups")
-        row = sample.groupby("birth_index")[var].mean() * 100
-        res.loc[i] = row
-
-    return res.mean(axis=0)
+def summarize_age_groups(design, var, age_groups):
+    mask = design.df["age_group"].isin(age_groups)
+    return design.mean(var, "birth_index", mask=mask)["mean"] * 100
 ```
 
 ```{code-cell} ipython3
-def summarize_age_group(tables, age_group):
-    df = pd.DataFrame(dtype=float, columns=tables[0].columns)
-
-    for i, table in enumerate(tables):
-        df.loc[i] = table.loc[age_group]
-
-    return df.mean()
+def summarize_age_group(table, age_group):
+    return table["mean"].loc[age_group]
 ```
 
 ```{code-cell} ipython3
@@ -360,11 +356,11 @@ def savefig(fig_number, extra_artist):
 Looking to the future, do you intend to have a/another baby at some time?
 
 ```{code-cell} ipython3
-tables = [make_table(resample_by_cycle(df), "intent_yes") * 100 for i in range(101)]
+table = make_table(design, "intent_yes") * 100
 ```
 
 ```{code-cell} ipython3
-plot_table_with_errors(tables, cohorts, ages)
+plot_table_with_errors(table, cohorts, ages)
 title = "Young Women Are Less Likely To Intend To Have a Child"
 subtitle = (
     "Percent who intend to have a/another child, females grouped by decade of birth"
@@ -383,7 +379,7 @@ savefig(3, inset)
 
 ```{code-cell} ipython3
 age_groups = [15, 18, 21, 24]
-summarize_age_groups(df, "intent_yes", age_groups).dropna()
+summarize_age_groups(design, "intent_yes", age_groups).dropna()
 ```
 
 ### Percent who want to have another child
@@ -392,11 +388,11 @@ Looking to the future, do you, yourself, _want_ to have a/another baby at
 some time?
 
 ```{code-cell} ipython3
-tables = [make_table(resample_by_cycle(df), "want_yes") * 100 for i in range(101)]
+table = make_table(design, "want_yes") * 100
 ```
 
 ```{code-cell} ipython3
-plot_table_with_errors(tables, cohorts, ages)
+plot_table_with_errors(table, cohorts, ages)
 title = "Young Women Are Less Likely To Want To Have a Baby"
 subtitle = "Percent who want to have a/another baby, females grouped by decade of birth"
 add_title(title, subtitle)
@@ -412,18 +408,18 @@ savefig(2, inset)
 ```
 
 ```{code-cell} ipython3
-summarize_age_group(tables, 24)
+summarize_age_group(table, 24)
 ```
 
 ```{code-cell} ipython3
-summarize_age_group(tables, 24)
+summarize_age_group(table, 24)
 ```
 
 "Among women aged 15 to 24 in this birth cohort, 76% say they want to become mothers, markedly lower than the 87% for women born in the 1980s and 1990s"
 
 ```{code-cell} ipython3
 age_groups = [15, 18, 21, 24]
-summarize_age_groups(df, "want_yes", age_groups).dropna()
+summarize_age_groups(design, "want_yes", age_groups).dropna()
 ```
 
 ### Number of live births
@@ -431,21 +427,21 @@ summarize_age_groups(df, "want_yes", age_groups).dropna()
 parity is a recoded variable, so there's no single question it corresponds to
 
 ```{code-cell} ipython3
-tables = [make_table(resample_by_cycle(df), "parity") for i in range(101)]
+table = make_table(design, "parity")
 ```
 
 ```{code-cell} ipython3
-summary = summarize_age_group(tables, 24)
+summary = summarize_age_group(table, 24)
 summary.round(1)
 ```
 
 ```{code-cell} ipython3
-summary = summarize_age_group(tables, 33)
+summary = summarize_age_group(table, 33)
 summary.round(1)
 ```
 
 ```{code-cell} ipython3
-plot_table_with_errors(tables, cohorts, ages)
+plot_table_with_errors(table, cohorts, ages)
 title = "Young Women Are On Track To Have Fewer Children, Later"
 subtitle = "Average number of live births, females grouped decade of birth"
 add_title(title, subtitle)
@@ -464,11 +460,11 @@ savefig(1, inset)
 `child_yes` is based on `parity`, which is a recode, so there's not a single question
 
 ```{code-cell} ipython3
-tables = [make_table(resample_by_cycle(df), "child_yes") * 100 for i in range(101)]
+table = make_table(design, "child_yes") * 100
 ```
 
 ```{code-cell} ipython3
-plot_table_with_errors(tables, cohorts, ages)
+plot_table_with_errors(table, cohorts, ages)
 title = "Descriptive headline"
 subtitle = (
     "Percent who have borne at least one child, females grouped by decade of birth"
@@ -485,11 +481,11 @@ decorate(xlabel="Age")
 `addexp` is a recoded "sentral number of additional births expected", based on a series of questions including "smallest" and "largest" number of babies
 
 ```{code-cell} ipython3
-tables = [make_table(resample_by_cycle(df), "addexp") for i in range(101)]
+table = make_table(design, "addexp")
 ```
 
 ```{code-cell} ipython3
-plot_table_with_errors(tables, cohorts, ages)
+plot_table_with_errors(table, cohorts, ages)
 title = "Average number of additional births expected"
 subtitle = "Females by decade of birth, NSFG 1982-2023 "
 add_title(title, subtitle)
@@ -508,15 +504,11 @@ df.groupby("cycle")["strl_yes"].mean()
 ```
 
 ```{code-cell} ipython3
-recent = df.query("cycle >=6")
+table = make_table(design, "strl_yes", mask=df["cycle"] >= 6) * 100
 ```
 
 ```{code-cell} ipython3
-tables = [make_table(resample_by_cycle(recent), "strl_yes") * 100 for i in range(101)]
-```
-
-```{code-cell} ipython3
-plot_table_with_errors(tables, cohorts, ages)
+plot_table_with_errors(table, cohorts, ages)
 title = "Percent who have received surgical sterilization"
 subtitle = "Females by decade of birth, NSFG 1982-2023 "
 add_title(title, subtitle)
@@ -618,19 +610,17 @@ df2.groupby(["birth_index", "ftfmode"])["numbiokid"].mean()
 ```
 
 ```{code-cell} ipython3
-from nsfg.utils import resample_by_cycle
-
-sample = resample_by_cycle(df2)
+design2 = Design(df2)
 ```
 
 ```{code-cell} ipython3
-table = make_table(sample, "want_yes") * 100
-cohorts = table.columns
+table = make_table(design2, "want_yes") * 100
+cohorts = table["mean"].columns
 ages = table.index
 ```
 
 ```{code-cell} ipython3
-plot_table(table)
+plot_table(table["mean"])
 title = "Percent who want to have another child"
 subtitle = "Males by decade of birth, NSFG 2002-2023 "
 add_title(title, subtitle)
@@ -645,11 +635,11 @@ decorate(xlabel="Age", ylabel="Percent")
 Looking to the future, do you, yourself, want to have another child at some time?
 
 ```{code-cell} ipython3
-tables = [make_table(resample_by_cycle(df2), "want_yes") * 100 for i in range(101)]
+table = make_table(design2, "want_yes") * 100
 ```
 
 ```{code-cell} ipython3
-plot_table_with_errors(tables, cohorts, ages)
+plot_table_with_errors(table, cohorts, ages)
 title = "Young Men Are Less Likely To Want To Have a Child"
 subtitle = "Percent who want to have a/another child, males grouped by decade of birth"
 add_title(title, subtitle)
@@ -665,14 +655,14 @@ savefig(5, inset)
 ```
 
 ```{code-cell} ipython3
-summarize_age_group(tables, 24)
+summarize_age_group(table, 24)
 ```
 
 "Among the young men (15 to 24) born in the 2000s, for example, 86% say they want children, compared to the 76% among their female peers. "
 
 ```{code-cell} ipython3
 age_groups = [15, 18, 21, 24]
-summarize_age_groups(df2, "want_yes", age_groups).dropna()
+summarize_age_groups(design2, "want_yes", age_groups).dropna()
 ```
 
 ### Intend
@@ -682,11 +672,11 @@ summarize_age_groups(df2, "want_yes", age_groups).dropna()
 Looking to the future, do you intend to have another child at some time?
 
 ```{code-cell} ipython3
-tables = [make_table(resample_by_cycle(df2), "intent_yes") * 100 for i in range(101)]
+table = make_table(design2, "intent_yes") * 100
 ```
 
 ```{code-cell} ipython3
-plot_table_with_errors(tables, cohorts, ages)
+plot_table_with_errors(table, cohorts, ages)
 title = "Young Men Are Less Likely To Intend To Have a Child"
 subtitle = (
     "Percent who intend to have a/another child, males grouped by decade of birth"
@@ -705,17 +695,17 @@ savefig(6, inset)
 
 ```{code-cell} ipython3
 age_groups = [15, 18, 21, 24]
-summarize_age_groups(df2, "intent_yes", age_groups).dropna()
+summarize_age_groups(design2, "intent_yes", age_groups).dropna()
 ```
 
 ### Additional expected births
 
 ```{code-cell} ipython3
-tables = [make_table(resample_by_cycle(df2), "addexp") for i in range(101)]
+table = make_table(design2, "addexp")
 ```
 
 ```{code-cell} ipython3
-plot_table_with_errors(tables, cohorts, ages)
+plot_table_with_errors(table, cohorts, ages)
 title = "Average number of additional births expected"
 subtitle = "Males by decade of birth, NSFG 2002-2023 "
 add_title(title, subtitle)
@@ -730,21 +720,21 @@ decorate(xlabel="Age")
 "Altogether, how many biological children have you fathered?"
 
 ```{code-cell} ipython3
-tables = [make_table(resample_by_cycle(df2), "numbiokid") for i in range(101)]
+table = make_table(design2, "numbiokid")
 ```
 
 ```{code-cell} ipython3
-summary = summarize_age_group(tables, 33)
+summary = summarize_age_group(table, 33)
 summary.round(1)
 ```
 
 ```{code-cell} ipython3
-summary = summarize_age_group(tables, 24)
+summary = summarize_age_group(table, 24)
 summary.round(1)
 ```
 
 ```{code-cell} ipython3
-plot_table_with_errors(tables, cohorts, ages)
+plot_table_with_errors(table, cohorts, ages)
 title = "Young Men Are On Track To Have Fewer Children, Later"
 subtitle = "Average number of children fathered, males grouped by decade of birth"
 add_title(title, subtitle)
@@ -761,12 +751,11 @@ savefig(4, inset)
 
 ```{code-cell} ipython3
 # it looks like there is one respondent over 50 who generates a spurious point
-subset = df2.query("ager < 50")
-tables = [make_table(resample_by_cycle(subset), "child_yes") * 100 for i in range(101)]
+table = make_table(design2, "child_yes", mask=df2["ager"] < 50) * 100
 ```
 
 ```{code-cell} ipython3
-plot_table_with_errors(tables, cohorts, ages)
+plot_table_with_errors(table, cohorts, ages)
 title = "Percent who have fathered at least one child"
 subtitle = "Males by decade of birth, NSFG 2002-2023 "
 add_title(title, subtitle)
@@ -775,11 +764,11 @@ decorate(xlabel="Age")
 ```
 
 ```{code-cell} ipython3
-tables = [make_table(resample_by_cycle(df2), "strl_yes") * 100 for i in range(101)]
+table = make_table(design2, "strl_yes") * 100
 ```
 
 ```{code-cell} ipython3
-plot_table_with_errors(tables, cohorts, ages)
+plot_table_with_errors(table, cohorts, ages)
 title = "Percent who have had a vasectomy"
 subtitle = "Males by decade of birth, NSFG 2002-2023 "
 add_title(title, subtitle)
@@ -807,34 +796,30 @@ make_simple_table(subset, "strl_yes")
 ```
 
 ```{code-cell} ipython3
-tables = [
-    make_simple_table(resample_by_cycle(subset), "strl_tubs") * 100 for i in range(101)
-]
+def make_simple_estimates(design, var, mask):
+    """Weighted mean by age group only, with an 84% interval."""
+    return design.mean(var, "age_group", mask=mask)[["mean", "low", "high"]] * 100
+
+
+table = make_simple_estimates(design, "strl_tubs", df["cycle"] >= 10)
 ```
 
 ```{code-cell} ipython3
-tables2 = [
-    make_simple_table(resample_by_cycle(subset2), "strl_yes").drop(51) * 100
-    for i in range(101)
-]
+table2 = make_simple_estimates(design2, "strl_yes", df2["cycle"] >= 10).drop(51, errors="ignore")
 ```
 
 ```{code-cell} ipython3
-def plot_simple_table_with_errors(tables, ages, color="C0", **options):
-    frame = pd.DataFrame(columns=ages)
-    for i, table in enumerate(tables):
-        frame.loc[i] = table
-
-    # using the 84% CI, so non-overlapping corresponds to
+def plot_simple_table_with_errors(table, ages, color="C0", **options):
+    # the 84% interval, so non-overlapping corresponds to
     # a difference that's significant at 5% level
-    low, median, high = percentile_rows(frame, [8, 50, 92])
+    low, mean, high = (table[stat].reindex(ages) for stat in ["low", "mean", "high"])
     plt.fill_between(ages, low, high, color=color, alpha=0.15)
-    plt.plot(ages, median, color=color, **options)
+    plt.plot(ages, mean, color=color, **options)
 ```
 
 ```{code-cell} ipython3
-plot_simple_table_with_errors(tables, ages, color=aibm_orange, label="Female")
-plot_simple_table_with_errors(tables2, ages, color=aibm_green, label="Male")
+plot_simple_table_with_errors(table, ages, color=aibm_orange, label="Female")
+plot_simple_table_with_errors(table2, ages, color=aibm_green, label="Male")
 
 title = "Percent who have had sterilizing procedure"
 subtitle = "NSFG 2017-2023 "
@@ -850,13 +835,11 @@ decorate(xlabel="Age")
 ### Difference between want and intend for women
 
 ```{code-cell} ipython3
-tables1 = [make_table(resample_by_cycle(df), "intent_yes") * 100 for i in range(101)]
-tables2 = [make_table(resample_by_cycle(df), "want_yes") * 100 for i in range(101)]
-diffs = [table2 - table1 for table1, table2 in zip(tables1, tables2)]
+table = make_difference_table(design, "intent_yes", "want_yes") * 100
 ```
 
 ```{code-cell} ipython3
-plot_table_with_errors(diffs, cohorts, ages)
+plot_table_with_errors(table, cohorts, ages)
 title = "Among Young Women the Difference Between Desire and Intent Is Small"
 subtitle = "Percent who want to have a child minus percent who intend to, females by decade of birth"
 add_title(title, subtitle)
@@ -875,13 +858,11 @@ savefig(7, inset)
 ### Difference between want and intend for men
 
 ```{code-cell} ipython3
-tables1 = [make_table(resample_by_cycle(df2), "intent_yes") * 100 for i in range(101)]
-tables2 = [make_table(resample_by_cycle(df2), "want_yes") * 100 for i in range(101)]
-diffs = [table2 - table1 for table1, table2 in zip(tables1, tables2)]
+table = make_difference_table(design2, "intent_yes", "want_yes") * 100
 ```
 
 ```{code-cell} ipython3
-plot_table_with_errors(diffs, cohorts, ages)
+plot_table_with_errors(table, cohorts, ages)
 title = "Among Young Men the Difference Between Desire and Intent Is Small"
 subtitle = "Percent who want to have a child minus percent who intend to, males by decade of birth"
 add_title(title, subtitle)
@@ -900,13 +881,11 @@ savefig(8, inset)
 ### Gender difference in desire for children
 
 ```{code-cell} ipython3
-tables1 = [make_table(resample_by_cycle(df), "intent_yes") * 100 for i in range(101)]
-tables2 = [make_table(resample_by_cycle(df2), "intent_yes") * 100 for i in range(101)]
-diffs = [table2 - table1 for table1, table2 in zip(tables1, tables2)]
+table = make_gender_table(design, design2, "intent_yes") * 100
 ```
 
 ```{code-cell} ipython3
-plot_table_with_errors(diffs, cohorts, ages)
+plot_table_with_errors(table, cohorts, ages)
 title = "More Men Than Women Say They Intend To Have a Child"
 subtitle = "Percent of men who intend to have a child minus percent of women, by decade of birth"
 add_title(title, subtitle)
@@ -925,13 +904,11 @@ savefig(9, inset)
 ### Gender difference in desire for children
 
 ```{code-cell} ipython3
-tables1 = [make_table(resample_by_cycle(df), "want_yes") * 100 for i in range(101)]
-tables2 = [make_table(resample_by_cycle(df2), "want_yes") * 100 for i in range(101)]
-diffs = [table2 - table1 for table1, table2 in zip(tables1, tables2)]
+table = make_gender_table(design, design2, "want_yes") * 100
 ```
 
 ```{code-cell} ipython3
-plot_table_with_errors(diffs, cohorts, ages)
+plot_table_with_errors(table, cohorts, ages)
 title = "More Men Than Women Say They Want To Have a Child"
 subtitle = (
     "Percent of men who want to have a child minus percent of women, by decade of birth"
@@ -1073,8 +1050,8 @@ pred = pd.Series(pred.values, pred_df["ager"])
 ```
 
 ```{code-cell} ipython3
-table = make_table(subset, "parity")
-table["2000s"].plot()
+table = make_table(design, "parity", mask=df["birth_index"] >= 60)
+table["mean"]["2000s"].plot()
 pred.plot()
 ```
 
