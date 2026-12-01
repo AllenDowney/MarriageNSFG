@@ -129,7 +129,6 @@ def test_cycle_without_design_scaled_by_clustering_ratio(sample):
     t = Design(d).mean("y", "group")
 
     w = d["finalwgt"] / d.groupby("cycle")["finalwgt"].transform("mean")
-    total = 0.0
     parts = {}
     for g, rows in d.groupby("group").groups.items():
         sub = d.loc[rows]
