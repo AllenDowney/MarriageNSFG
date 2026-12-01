@@ -192,7 +192,7 @@ cohorts = range(40, 110, 10)
 
 fig, ax = plt.subplots()
 plot_kmf_map(ax, nsfg_map, cohorts)
-decorate_plot(subtitle="Females by decade of birth, NSFG 1982-2023")
+decorate_plot(subtitle="Females by decade of birth, NSFG 1982-2025")
 remove_spines()
 plt.tight_layout()
 ```
@@ -226,7 +226,7 @@ def plot_estimates(estimates, cohorts, subtitle):
 
 ```{code-cell} ipython3
 plot_estimates(
-    estimates, cohorts, subtitle="Females by decade of birth, NSFG 1982-2023"
+    estimates, cohorts, subtitle="Females by decade of birth, NSFG 1982-2025"
 )
 plt.savefig(FIGURES / "marriage_female23.png", dpi=300)
 ```
@@ -293,14 +293,14 @@ cohorts = range(50, 110, 10)
 fig, ax = plt.subplots()
 plot_kmf_map(ax, nsfg_map, cohorts)
 
-decorate_plot(subtitle="Males by decade of birth, NSFG 1982-2023")
+decorate_plot(subtitle="Males by decade of birth, NSFG 1982-2025")
 remove_spines()
 plt.tight_layout()
 ```
 
 ```{code-cell} ipython3
 plot_estimates(
-    estimates, cohorts, subtitle="Males by decade of birth, NSFG 1982-2023"
+    estimates, cohorts, subtitle="Males by decade of birth, NSFG 1982-2025"
 )
 plt.savefig(FIGURES / "marriage_male23.png", dpi=300)
 ```

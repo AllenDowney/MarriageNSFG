@@ -304,7 +304,7 @@ subtitle = "Percent married at or before age 23, females grouped by decade of bi
 add_title(title, subtitle)
 
 subtext = """Shaded area shows 84% CI.
-Source: NSFG 1982-2023, analysis by AIBM"""
+Source: NSFG 1982-2025, analysis by AIBM"""
 add_subtext(subtext)
 
 xlim = [1928, 2002]
@@ -457,7 +457,7 @@ subtitle = "Percent married at or before age 23, males grouped by decade of birt
 add_title(title, subtitle)
 
 subtext = """Shaded area shows 84% CI.
-Source: NSFG 2002-2023, analysis by AIBM"""
+Source: NSFG 2002-2025, analysis by AIBM"""
 add_subtext(subtext)
 
 xlim = [1928, 2002]

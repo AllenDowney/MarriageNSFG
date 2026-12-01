@@ -369,7 +369,7 @@ add_title(title, subtitle)
 
 subtext = """
 Responses to "Looking to the future, do you intend to have a/another baby at some time?"
-Source: NSFG 1982-2023, analysis by AIBM"""
+Source: NSFG 1982-2025, analysis by AIBM"""
 add_subtext(subtext)
 
 decorate(xlabel="Age", ylabel="Percent")
@@ -399,7 +399,7 @@ add_title(title, subtitle)
 
 subtext = """
 Responses to "Looking to the future, do you, yourself, $want$ to have a/another baby at some time?"
-Source: NSFG 1982-2023, analysis by AIBM"""
+Source: NSFG 1982-2025, analysis by AIBM"""
 add_subtext(subtext)
 
 decorate(xlabel="Age", ylabel="Percent")
@@ -447,7 +447,7 @@ subtitle = "Average number of live births, females grouped decade of birth"
 add_title(title, subtitle)
 
 subtext = """
-Calculated parity. Source: NSFG 1982-2023, analysis by AIBM"""
+Calculated parity. Source: NSFG 1982-2025, analysis by AIBM"""
 add_subtext(subtext)
 
 decorate(xlabel="Age")
@@ -471,7 +471,7 @@ subtitle = (
 )
 add_title(title, subtitle)
 
-# subtext: Question, NSFG 1982-2023 "
+# subtext: Question, NSFG 1982-2025 "
 
 decorate(xlabel="Age")
 ```
@@ -487,7 +487,7 @@ table = make_table(design, "addexp")
 ```{code-cell} ipython3
 plot_table_with_errors(table, cohorts, ages)
 title = "Average number of additional births expected"
-subtitle = "Females by decade of birth, NSFG 1982-2023 "
+subtitle = "Females by decade of birth, NSFG 1982-2025 "
 add_title(title, subtitle)
 
 decorate(xlabel="Age")
@@ -510,7 +510,7 @@ table = make_table(design, "strl_yes", mask=df["cycle"] >= 6) * 100
 ```{code-cell} ipython3
 plot_table_with_errors(table, cohorts, ages)
 title = "Percent who have received surgical sterilization"
-subtitle = "Females by decade of birth, NSFG 1982-2023 "
+subtitle = "Females by decade of birth, NSFG 1982-2025 "
 add_title(title, subtitle)
 
 decorate(xlabel="Age")
@@ -622,7 +622,7 @@ ages = table.index
 ```{code-cell} ipython3
 plot_table(table["mean"])
 title = "Percent who want to have another child"
-subtitle = "Males by decade of birth, NSFG 2002-2023 "
+subtitle = "Males by decade of birth, NSFG 2002-2025 "
 add_title(title, subtitle)
 
 decorate(xlabel="Age", ylabel="Percent")
@@ -646,7 +646,7 @@ add_title(title, subtitle)
 
 subtext = """
 Responses to "Looking to the future, do you, yourself, $want$ to have a/another child at some time?"
-Source: NSFG 1982-2023, analysis by AIBM"""
+Source: NSFG 1982-2025, analysis by AIBM"""
 add_subtext(subtext)
 
 decorate(xlabel="Age", ylabel="Percent")
@@ -685,7 +685,7 @@ add_title(title, subtitle)
 
 subtext = """
 Responses to "Looking to the future, do you intend to have a/another baby at some time?"
-Source: NSFG 1982-2023, analysis by AIBM"""
+Source: NSFG 1982-2025, analysis by AIBM"""
 add_subtext(subtext)
 
 decorate(xlabel="Age", ylabel="Percent")
@@ -707,7 +707,7 @@ table = make_table(design2, "addexp")
 ```{code-cell} ipython3
 plot_table_with_errors(table, cohorts, ages)
 title = "Average number of additional births expected"
-subtitle = "Males by decade of birth, NSFG 2002-2023 "
+subtitle = "Males by decade of birth, NSFG 2002-2025 "
 add_title(title, subtitle)
 
 decorate(xlabel="Age")
@@ -741,7 +741,7 @@ add_title(title, subtitle)
 
 subtext = """
 Responses to "Altogether, how many biological children have you fathered?"
-Source: NSFG 1982-2023, analysis by AIBM"""
+Source: NSFG 1982-2025, analysis by AIBM"""
 add_subtext(subtext)
 
 decorate(xlabel="Age")
@@ -757,7 +757,7 @@ table = make_table(design2, "child_yes", mask=df2["ager"] < 50) * 100
 ```{code-cell} ipython3
 plot_table_with_errors(table, cohorts, ages)
 title = "Percent who have fathered at least one child"
-subtitle = "Males by decade of birth, NSFG 2002-2023 "
+subtitle = "Males by decade of birth, NSFG 2002-2025 "
 add_title(title, subtitle)
 
 decorate(xlabel="Age")
@@ -770,7 +770,7 @@ table = make_table(design2, "strl_yes") * 100
 ```{code-cell} ipython3
 plot_table_with_errors(table, cohorts, ages)
 title = "Percent who have had a vasectomy"
-subtitle = "Males by decade of birth, NSFG 2002-2023 "
+subtitle = "Males by decade of birth, NSFG 2002-2025 "
 add_title(title, subtitle)
 
 decorate(xlabel="Age")
@@ -846,7 +846,7 @@ add_title(title, subtitle)
 
 subtext = """
 Responses to "Looking to the future, do you, yourself $want$ to have a/another baby at some time?" and
-"Looking to the future, do you intend to have a/another baby at some time?" Source: NSFG 1982-2023."""
+"Looking to the future, do you intend to have a/another baby at some time?" Source: NSFG 1982-2025."""
 add_subtext(subtext)
 
 plt.legend(ncol=2)
@@ -869,7 +869,7 @@ add_title(title, subtitle)
 
 subtext = """
 Responses to "Looking to the future, do you, yourself $want$ to have a/another child at some time?" and
-"Looking to the future, do you intend to have a/another child at some time?" Source: NSFG 1982-2023."""
+"Looking to the future, do you intend to have a/another child at some time?" Source: NSFG 1982-2025."""
 add_subtext(subtext)
 
 plt.legend(ncol=2)
@@ -892,7 +892,7 @@ add_title(title, subtitle)
 
 subtext = """
 Responses to "Looking to the future, do you intend to have a/another baby/child at some time?" 
-Source: NSFG 1982-2023."""
+Source: NSFG 1982-2025."""
 add_subtext(subtext)
 
 plt.legend(ncol=2)
@@ -917,7 +917,7 @@ add_title(title, subtitle)
 
 subtext = """
 Responses to "Looking to the future, do you, yourself $want$ to have a/another baby/child at some time?"
-Source: NSFG 1982-2023."""
+Source: NSFG 1982-2025."""
 add_subtext(subtext)
 
 plt.legend(ncol=2)

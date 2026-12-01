@@ -169,7 +169,7 @@ def decorate_plot(**options):
         **options,
     )
     title = "Percent who have borne a child, by decade of birth"
-    subtitle = "Data: NSFG 1982-2023 "
+    subtitle = "Data: NSFG 1982-2025 "
     make_title(title, subtitle)
 ```
 

@@ -62,7 +62,35 @@ def plot_curves(df, colors, title, subtitle, outfile):
         color="0.35",
         va="bottom",
     )
-    ax.legend(loc="lower right", ncol=1)
+    # two columns keep the legend below the oldest curves' plateaus
+    ax.legend(loc="lower right", ncol=2)
+    add_branding(ax)
+    fig.savefig(FIGURES / outfile)
+    plt.close(fig)
+    print(f"  wrote {outfile}")
+
+
+def plot_comparison(df, previous, colors, title, subtitle, outfile):
+    """The previous estimates as gray lines, the current ones in color on top."""
+    fig, ax = plt.subplots(figsize=(6.0, 3.2))
+    for cohort in sorted(previous.cohort.unique()):
+        g = previous[previous.cohort == cohort]
+        ax.plot(g.age, g.fraction, color="0.6", lw=1.0, zorder=1)
+    for cohort in sorted(df.cohort.unique()):
+        g = df[df.cohort == cohort]
+        color = colors[cohort]
+        ax.fill_between(g.age, g.low, g.high, color=color, alpha=0.18, linewidth=0, zorder=2)
+        ax.plot(g.age, g.fraction, color=color, label=f"{cohort}s", zorder=3)
+        ax.plot(g.age.iloc[-1], g.fraction.iloc[-1], "o", color=color, ms=4, zorder=3)
+    decorate_axes(
+        ax, xlabel="Age", ylabel="Percent ever married", xlim=(14, 47), ylim=(0, 100)
+    )
+    ax.set_title(title, pad=26)
+    ax.text(0, 1.035, subtitle, transform=ax.transAxes, fontsize=8.5, color="0.35", va="bottom")
+    handles, labels = ax.get_legend_handles_labels()
+    handles.append(Line2D([], [], color="0.6", lw=1.0))
+    labels.append("previous")
+    ax.legend(handles, labels, loc="lower right", ncol=2)
     add_branding(ax)
     fig.savefig(FIGURES / outfile)
     plt.close(fig)
@@ -96,7 +124,7 @@ def plot_stopping(data, colors, outfile):
     ax.text(
         0,
         1.035,
-        "National Survey of Family Growth, 1982-2023",
+        "National Survey of Family Growth, 1982-2025",
         transform=ax.transAxes,
         fontsize=8.5,
         color="0.35",
@@ -126,10 +154,22 @@ def main():
             data[sex],
             colors,
             title=f"{SEX_LABELS[sex]}: percent ever married, by decade of birth",
-            subtitle="National Survey of Family Growth, 1982-2023",
+            subtitle="National Survey of Family Growth, 1982-2025",
             outfile=f"marriage_by_cohort_{sex}.png",
         )
     plot_stopping(data, colors, "marriage_by_cohort_stopping.png")
+
+    # the estimates published before the 2026-12-01 update; see figures/previous/
+    for sex in ("female", "male"):
+        previous = pd.read_csv(FIGURES / "previous" / f"marriage_by_cohort_{sex}.csv")
+        plot_comparison(
+            data[sex],
+            previous,
+            colors,
+            title=f"{SEX_LABELS[sex]}: percent ever married, previous and new estimates",
+            subtitle="NSFG 1982-2025 in color, with 90% intervals; gray: previous estimates, 1982-2023",
+            outfile=f"marriage_by_cohort_{sex}_comparison.png",
+        )
     return 0
 
 
