@@ -1,6 +1,6 @@
 # MarriageNSFG
 
-Harmonized National Survey of Family Growth data across survey cycles 3 (1982) through 12 (2022–2023), and analyses of US marriage patterns.
+Harmonized National Survey of Family Growth data across survey cycles 3 (1982) through 13 (2024–2025), and analyses of US marriage patterns.
 
 ## Layout
 
@@ -23,7 +23,7 @@ Nothing needs to be built first. `nsfg.marriage` reads each table, every cycle a
 
 Anyone using the NSFG data agrees to the [NCHS Data User Agreement](https://www.cdc.gov/nchs/policy/data-user-agreement.html): statistical analysis only, and no attempt to identify respondents. The IPUMS extracts are kept out of git because IPUMS terms forbid redistribution, and CPS and IPUMS extracts must be requested from those providers directly. `data/` is gitignored and was purged from this repo's history in September 2026.
 
-To run the analysis notebooks without building anything, download the harmonized extracts instead: about 6 MB, published as the [`data-2026-12-01` release](https://github.com/AllenDowney/MarriageNSFG/releases/tag/data-2026-12-01) and checked against SHA-256 sums.
+To run the analysis notebooks without building anything, download the harmonized extracts instead: about 6 MB, published as the [`data-2026-12-01.1` release](https://github.com/AllenDowney/MarriageNSFG/releases/tag/data-2026-12-01.1) and checked against SHA-256 sums.
 
 ```bash
 python scripts/download_nsfg.py --i-accept-nchs-terms   # into data/interim
@@ -65,7 +65,7 @@ pdt-nsfg data release (pdt.load, one request per table)
         -> data/interim/MaleMarriageData.parquet
 ```
 
-Cycle numbers are NSFG's own: cycle 3 is 1982, cycle 12 is 2022–2023.
+Cycle numbers are NSFG's own: cycle 3 is 1982, cycle 13 is 2024–2025.
 
 ## License
 
