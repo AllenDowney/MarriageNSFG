@@ -23,10 +23,6 @@ import pandas as pd
 
 from nsfg.paths import raw, interim
 import numpy as np
-
-# resampling draws from numpy's global generator; seeded so a re-run
-# reproduces the same estimates and figures
-np.random.seed(17)
 import matplotlib.pyplot as plt
 import seaborn as sns
 
@@ -276,14 +272,15 @@ subset.shape
 ```
 
 ```{code-cell} ipython3
-from nsfg.utils import resample_rows_weighted
-
-sample = resample_rows_weighted(subset, 'weight')
+def weighted_table(df, var):
+    """Weighted mean of var by cohort and degree; one weighted resample did this before (Task 16)."""
+    groups = [df["cohort"], df["bach"]]
+    w = df["weight"]
+    return (df[var] * w).groupby(groups).sum().div(w.groupby(groups).sum()).unstack()
 ```
 
 ```{code-cell} ipython3
-table = sample.pivot_table(index='cohort', columns='bach', 
-                           values='married', aggfunc='mean')
+table = weighted_table(subset, "married")
 table.plot()
 
 title = "College-Educated Women Are More Likely to BE Married"
@@ -295,8 +292,7 @@ decorate(xlabel='Birth year', ylim=ylim)
 ```
 
 ```{code-cell} ipython3
-table = sample.pivot_table(index='cohort', columns='bach', 
-                           values='evrmarry', aggfunc='mean')
+table = weighted_table(subset, "evrmarry")
 table.plot()
 
 title = "College-Educated Women Are More Likely to GET Married"
