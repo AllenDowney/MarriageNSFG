@@ -48,7 +48,6 @@ def plot_curves(df, colors, title, subtitle, outfile):
         color = colors[cohort]
         ax.fill_between(g.age, g.low, g.high, color=color, alpha=0.18, linewidth=0)
         ax.plot(g.age, g.fraction, color=color, label=f"{cohort}s")
-        ax.plot(g.age.iloc[-1], g.fraction.iloc[-1], "o", color=color, ms=4)
     decorate_axes(
         ax, xlabel="Age", ylabel="Percent ever married", xlim=(14, 47), ylim=(0, 100)
     )
@@ -81,7 +80,6 @@ def plot_comparison(df, previous, colors, title, subtitle, outfile):
         color = colors[cohort]
         ax.fill_between(g.age, g.low, g.high, color=color, alpha=0.18, linewidth=0, zorder=2)
         ax.plot(g.age, g.fraction, color=color, label=f"{cohort}s", zorder=3)
-        ax.plot(g.age.iloc[-1], g.fraction.iloc[-1], "o", color=color, ms=4, zorder=3)
     decorate_axes(
         ax, xlabel="Age", ylabel="Percent ever married", xlim=(14, 47), ylim=(0, 100)
     )
