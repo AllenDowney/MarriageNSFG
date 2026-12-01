@@ -314,7 +314,7 @@ def read_fem_resp_1988():
     df.loc[df.cmstphsbx > 90000, "cmstphsbx"] -= 90000
 
     # 0 is no such marriage. NCHS labels no code 0 in these dates and pdt-nsfg
-    # types it valid, so it is not NaN yet (reported to pdt-nsfg)
+    # types it valid, so it is not NaN yet (pdt-nsfg issue #1)
     for col in ["firstcm", "currentcm", "cmdivorcx", "cmstphsbx"]:
         df[col] = df[col].replace(0, np.nan)
     df["marend01"] = df["marend01"].replace([1, 2, 3], [3, 1, 2])

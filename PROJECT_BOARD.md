@@ -8,7 +8,7 @@ Cycle 12 (2022–2023) is in, the history is purged, and the harmonized extracts
 
 Open:
 
-- Task 22: Read the NSFG through pdt-nsfg — in progress. All 17 readers switched, missing codes taken from pdt-nsfg, docs updated (2026-11-30). Remaining: `caseid` for 1982–1995, a pdt-nsfg data release and the fetch from it, re-executing the notebooks and a new extracts release. Asked of pdt-nsfg: a harmonized case ID, and fixes for codes labelled missing but typed valid.
+- Task 22: Read the NSFG through pdt-nsfg — in progress. The readers read pdt-nsfg's data release `data-2026-11-30.1` through `pdt.load`, so a clone needs no pdt-nsfg checkout; outputs checked against the f30073b baseline and the notebooks re-executed (2026-11-30). Remaining: `caseid` for 1982–1995, the figures, a new extracts release (ask Allen first), and three pdt-nsfg issues (#1–#3).
 - Task 18: Age at marriage is interval-censored from cycle 10 — reframed; `nsfg/intervals.py` written, estimator choice open.
 - Task 16: Weighted analysis instead of bootstrap resampling, where the CIs allow it — not started.
 - Task 17: Clean up `stop` cells and dead code so every notebook executes end to end — not started. `fertility` has 3 known errors.
@@ -1205,7 +1205,7 @@ Found while building it: the `MaleMarriageData.parquet` on disk was stale. It wa
 
 `nsfg/marriage.py` reads each cycle with its own reader: fixed-width colspecs for 1982–1995, Stata `.dct` files for 2002–2019, SAS files for 2022–2023, plus a derived `1988FemRespDataLines.dat.gz`. [pdt-nsfg](https://github.com/AllenDowney/pdt-nsfg) now holds every file and variable those readers use (PublicDataToolkit Task 75): ten releases, the female file of each and the male file from 2002, as common-format parquet with an exact round trip to NCHS's files, and with missing codes typed from NCHS's documentation. The plan for the switch is in `PublicDataToolkit/planning/tasks/task-75.md`, "The switch, as a plan".
 
-The division of labour: pdt-nsfg reads the files and says which codes are refused, don't know or inapplicable. Everything that harmonizes across cycles stays here, because those are this project's analysis choices: the FMARITAL 3–6 → 2–5 remap, the marend01 orderings, the +9000/+90000 month-unknown adjustments, ADDEXP/10, AGEBABY1/100, anycoll and bdegree, rwant from WANTKID2, invalid divorce dates, 1988's cmmarrhx, `clean_resp`, `digitize_resp` and the validators.
+The division of labour: pdt-nsfg reads the files, says which codes are refused, don't know or inapplicable, and divides out implied decimals (ADDEXP/10 and AGEBABY1/100 were done here until 1641c16). Everything that harmonizes across cycles stays here, because those are this project's analysis choices: the FMARITAL 3–6 → 2–5 remap, the marend01 orderings, the +9000/+90000 month-unknown adjustments, anycoll and bdegree, rwant from WANTKID2, invalid divorce dates, 1988's cmmarrhx, `clean_resp`, `digitize_resp` and the validators.
 
 Found while scoping: `caseid` is null for every row in cycles 3–5 and 12, for women and men. For cycle 12 the reader asks for `caseid` and the 2022–2023 file spells it `CaseID` (PublicDataToolkit Task 19); the 1982–1995 readers do not read it at all. Reading through pdt-nsfg fixes both, which changes the extracts, so it gets its own commit and a new data release.
 
@@ -1215,15 +1215,18 @@ Found while scoping: `caseid` is null for every row in cycles 3–5 and 12, for 
 - [x] Decided below. For now `nsfg.paths.PDT_NSFG` is `../pdt-nsfg`, overridable with the `PDT_NSFG` environment variable, and needs `make data` run there
 - [x] A loader: `marriage.read_pdt(release, table, usecols)`, over `pdt.extract` with `original=True`, so values come back as NCHS's files have them and every reader's own recodes apply unchanged. Takes `{our name: NCHS name}` for 1982–1995. Blanks (pdt's ".") become NaN and dtypes follow `read_fwf`'s inference, so the frames match the old ones dtype for dtype
 - [x] Move missing-code handling to pdt: `read_pdt` now returns every refused, don't know, not ascertained and inapplicable code as NaN, typed by pdt-nsfg's metadata, and 62 of the readers' own `replace(…, np.nan)` lines are gone (result below). No codes were left unresolved for the variables read here. `read_pdt(..., inap={name: value})` covers the one place inapplicable has a value: a man never asked how many children he has has none
-- [ ] pdt-nsfg types some codes valid whose labels say missing: 1982 AGEBABY1 9999 "Missing" (6 rows; the 1982 reader still replaces it, with a comment), 1988 QDICMO 0 "Missing", 99898 "Don't know" in 1982 FMAR1MO and 1988 F15MO, F19M1MO, A_3, F26M1MO, F27M1MO, and FMARIT 0 "Don't know/refused" in 2017–2019 and 2022–2023. Only the first occurs among the values this repo reads. Work for pdt-nsfg
+- [x] Fixed in pdt-nsfg's data release `data-2026-11-30.1`, and the 1982 reader's replacement is gone. Was: pdt-nsfg types some codes valid whose labels say missing: 1982 AGEBABY1 9999 "Missing" (6 rows; the 1982 reader still replaces it, with a comment), 1988 QDICMO 0 "Missing", 99898 "Don't know" in 1982 FMAR1MO and 1988 F15MO, F19M1MO, A_3, F26M1MO, F27M1MO, and FMARIT 0 "Don't know/refused" in 2017–2019 and 2022–2023. Only the first occurs among the values this repo reads. Work for pdt-nsfg
 - [x] Prove it: each of the 14 `.dct` and SAS reads compared table by table, then the whole of `data/interim` against the baseline (below)
 - [x] Switch the readers over: all 17 now call `read_pdt`. Deleted `FixedWidthVariables`, `read_stata_dct`, `read_resp`, the colspecs and the SAS reads
-- [ ] Delete the NCHS fetches in `download_nsfg.py` and the derived 1988 lines file, once the data-path decision is made. Nothing in the pipeline reads NSFG files from `data/raw` any more
+- [x] Delete the NCHS fetches in `download_nsfg.py` and the derived 1988 lines file (925b2e8). The script now only downloads this project's extracts; `--extracts` is still accepted
 - [x] Rebuild `data/interim`; compare frame hashes; attribute every difference
 - [ ] Add `caseid` for 1982–1995: the readers never read it, and pdt-nsfg has `CASEID` in every release. Its own commit
-- [ ] pdt-nsfg should harmonize the case ID (Allen, 2026-11-30): NCHS spells it `CASEID` in every release but 2022–2023, which has `CaseID`. Keep each release's spelling in the records and give the variable one name across releases. Work for pdt-nsfg, not here; until then `read_pdt` finds `CaseID` because pdt's lookup ignores case
-- [x] How this repo gets pdt-nsfg's data: a pdt-nsfg data release, fetched by `download_nsfg.py` (Allen, 2026-11-30). Waits on pdt-nsfg publishing one
-- [ ] Re-execute the notebooks, publish a new data release, and update `download_nsfg.py --extracts` with its sums
+- [x] Done in pdt-nsfg: every name is uppercase, so the key is `CASEID` in every release, with NCHS's spelling kept in `published_name`. Was: pdt-nsfg should harmonize the case ID (Allen, 2026-11-30): NCHS spells it `CASEID` in every release but 2022–2023, which has `CaseID`. Keep each release's spelling in the records and give the variable one name across releases. Work for pdt-nsfg, not here; until then `read_pdt` finds `CaseID` because pdt's lookup ignores case
+- [x] How this repo gets pdt-nsfg's data: pdt-nsfg's data release `data-2026-11-30.1`, read by `pdt.load` and pinned in `nsfg.paths` (1641c16). `load` downloads only the columns asked for, checks them against the release's manifest and caches them in `~/.cache/pdt`, so `download_nsfg.py` doesn't fetch them. Chosen over keeping `pdt.extract` on downloaded files because `extract` needs a pdt-nsfg checkout laid out on disk, and pdt-nsfg's `SKILL.md` names `load` as the client interface
+- [x] Re-execute the notebooks (d3b5882)
+- [ ] Publish a new extracts release and update `download_nsfg.py`'s tag and sums. Ask Allen first
+- [ ] Decide on `figures/`: every figure re-renders differently in the rebuilt environment, including the CPS ones, which read no NSFG data, and the notebooks resample without a seed. Left at their Nov 10 versions; the new renders were not committed
+- [ ] CLAUDE.md's trap entry still describes `../pdt-nsfg` and `PDT_NSFG`; a replacement is proposed to Allen, not applied
 - [x] Update CLAUDE.md, README and the Makefile for the new data path (2026-11-30). The README describes the sibling checkout for now; it changes again when pdt-nsfg has a release
 - [x] `validate_sex_ratio` moved to `notebooks/archive/` (2026-11-30). It was not broken, as first noted here: it defines its own `read_stata` and readers. But all it runs is a tabulation of `babysex` in the 2015–2017 pregnancy file, which pdt-nsfg does not have (its pregnancy files are 2017–2019 and 2022–2023); the rest is a stale copy of the readers, defined and never called
 
@@ -1248,3 +1251,26 @@ New frame hashes: female 11383985706088210703, male 2729872399432582567. All val
 - `degrees` 9 (3 women, cycles 6–7); `evrchil` 8 and 9 (11 men, cycles 6–7); `evrchiln` 98 and 99 (3 men, cycle 6); `evbiokid` 8 and 9 (28 men, cycle 12).
 
 Removing the 62 redundant `replace` lines was then checked on its own: identical hashes, except 1982 `agebaby1`, whose 9999 pdt-nsfg types as valid, so that one line stays. New frame hashes: female 3620412385283915453, male 15580687249238126266. Validators and tests pass.
+
+### Result of reading pdt-nsfg's data release (2026-11-30)
+
+What changed in pdt-nsfg since f30073b, as its `USING.md` and a coordinator's note describe it: toolkit v0.2.15; implied decimals declared and divided out (ADDEXP, AGEBABY1 through 2013–2015, MAR2P); ten more codes typed missing; 1982 FMAR1MO code 0 inapplicable by a correction; names uppercase; `pdt.load` reading a published data release.
+
+On 2026-11-30 an outside test run rewrote the four files in `data/interim` from the local pdt-nsfg at about 20:23 and left them mode 600. They were set to 644 and treated as untrusted. The baseline is instead f30073b's extracts: they hash to the values recorded above (female 3620412385283915453, male 15580687249238126266) and were the last ones built and checked here. They are kept in `data/baseline/f30073b/` (gitignored), next to 437fb76's.
+
+The steps, each with its own commit:
+
+- 1641c16: `read_pdt` over `pdt.load`, pinned to `data-2026-11-30.1`; toolkit at v0.2.15; the readers' `addexp /= 10` and `agebaby1 / 100` removed, since pdt-nsfg now divides. Against f30073b, only 1982 `mar2p` changes, in 4,821 rows, by exactly a factor of 100: it is now years (12.92 to 40.58), as NCHS's label says. Nothing downstream reads it. The male frame and both cohort tables are hash-identical.
+- 91d381a: dropped the replacements pdt-nsfg now makes or that no longer meet their codes: 1982 AGEBABY1 9999, 1988 AGEBABY1, QDICMO and A_3's 0 and 9999, and codes 7–9 in 1982 F18_1 and 1988 F23M1. Hash-identical. Kept: 1988's code 0 in F15MO, F19M1MO, F26M1MO and F27M1MO (thousands of rows each), which NCHS doesn't label and pdt-nsfg types valid (pdt-nsfg issue #1); and every recode and partial-date rule, which are this analysis's choices. The listed new missing codes (99898, FMARIT 0) change nothing here: the readers' month-unknown rules and recodes never met them, and no reader reads FMARIT.
+- 925b2e8: from an empty cache (a fresh `HOME`), `make data` downloads 5.7 MB and writes frames hash-identical to the shared-cache build. The first try failed on an expired signed download URL (HTTP 618) and the retry worked (pdt-nsfg issue #3).
+
+Classification against f30073b: every column identical except `mar2p` (explained, a declared scale). `make tests` 22 passed; `make validate` gives the same output as for f30073b's frames. `make estimates`: both cohort tables hash-identical, so the headline is unchanged: 80.1, 79.3, 68.3, 54.2, 44.6, 34.8 and 24.9 percent married by 25 for the 1930s to 1990s cohorts. The specified replication from pdt-nsfg (80.2, 79.6, 68.4, 54.1, 44.5, 34.8, 25.0) is within 0.3 points of each, inside every interval. `make execute`: six notebooks clean; fertility has the same three errors as the committed version (the `stop` and two KeyErrors, Task 17).
+
+1982 R7_CM has one value 9995, which the reader's month-unknown rule makes 995 (November 1982). pdt-nsfg's `interview_date` caution says the setup program doesn't explain it. Unchanged; noted.
+
+Filed on pdt-nsfg, working from its `USING.md` and `agent/SKILL.md` only:
+
+- #1: 1988 F15MO, F19M1MO, F26M1MO, F27M1MO code 0 (no such marriage) typed valid; their 99595 and 99696 labels look copied from another variable.
+- #2: `load` returns a variable's column all null when a concept resolving to the same variable is also asked for, while the report says it is present.
+- #3: client-facing gaps: `help(load)` points to `planning/load_contract.md`; `missing=`, the cache location (ignores `XDG_CACHE_HOME`) and the frame's column order aren't documented; no retry on an expired download URL.
+
