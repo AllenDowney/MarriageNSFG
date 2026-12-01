@@ -18,10 +18,6 @@ import pandas as pd
 
 from nsfg.paths import raw, interim, FIGURES
 import numpy as np
-
-# resampling draws from numpy's global generator; seeded so a re-run
-# reproduces the same estimates and figures
-np.random.seed(17)
 import matplotlib.pyplot as plt
 import seaborn as sns
 
@@ -29,7 +25,12 @@ from lifelines import KaplanMeierFitter
 
 from nsfg.utils import decorate
 from nsfg.utils import value_counts
-from nsfg.utils import resample_by_cycle
+from nsfg.design import Design
+
+# ages at which the curves are estimated, monthly; built from whole months
+# so integer ages are exact (13 + 120/12 by repeated addition is 23.00000000000007,
+# just past the last respondents interviewed at 23, which drops that point)
+GRID = np.arange(13 * 12, 55 * 12) / 12
 from nsfg.utils import round_into_bins
 from nsfg.utils import remove_spines
 from nsfg.utils import set_palette
@@ -75,7 +76,7 @@ for name, group in unweighted.groupby("birth_index"):
 ```
 
 ```{code-cell} ipython3
-sample = resample_by_cycle(unweighted)
+sample = unweighted.copy()
 ```
 
 ```{code-cell} ipython3
@@ -132,19 +133,20 @@ decorate()
 ```
 
 ```{code-cell} ipython3
-from nsfg.utils import make_kmf_map
-```
+def make_estimates(df):
+    """Weighted Kaplan-Meier percent who have borne a child by age, per
+    cohort, with an 84% design-based interval; curves stop where fewer than
+    10 remain at risk. Parous women with no age at first birth are left out,
+    as drop_missing did."""
+    df = df.copy()
+    df["observed"] = df["parous"]
+    df["duration"] = np.where(df["parous"], df["agebaby1"], df["ager"])
+    est = Design(df).km("duration", "observed", GRID, by="birth_index")
+    return est[["fraction", "low", "high"]] * 100
 
-```{code-cell} ipython3
-parous = sample["parous"]
-sample["observed"] = parous
-sample.loc[parous, "duration"] = sample["agebaby1"]
-sample.loc[~parous, "duration"] = sample["ager"]
-```
 
-```{code-cell} ipython3
-grouped = sample.groupby("birth_index")
-nsfg_map = make_kmf_map(grouped)
+estimates = make_estimates(unweighted)
+nsfg_map = {cohort: estimates.loc[cohort, "fraction"] for cohort in estimates.index.levels[0]}
 ```
 
 ```{code-cell} ipython3
@@ -193,47 +195,16 @@ plt.tight_layout()
 ```
 
 ```{code-cell} ipython3
-kmf_series = {}
-
-for i in range(21):
-    sample = resample_by_cycle(unweighted)
-    # fill_missing(sample)
-    sample = drop_missing(sample)
-    parous = sample["parous"]
-    sample["observed"] = parous
-    sample.loc[parous, "duration"] = sample["agebaby1"]
-    sample.loc[~parous, "duration"] = sample["ager"]
-    grouped = sample.groupby("birth_index")
-    kmf_map = make_kmf_map(grouped)
-    for cohort in kmf_map:
-        kmf_series.setdefault(cohort, []).append(kmf_map[cohort])
-```
-
-```{code-cell} ipython3
 
 ```
 
 ```{code-cell} ipython3
 palette = sns.color_palette("hls", len(cohorts))
-options = dict(alpha=0.1)
-xnudge = {40: -20, 50: -20}
-ynudge = {40: -7, 50: -15, 60: 2, 70: -2}
 
 for i, cohort in enumerate(cohorts):
-    label = f"{cohort+1900}s"
-    series_list = kmf_series[cohort]
-    coords = []
-    for series in series_list:
-        coords.append((series.index[-1], series.iloc[-1]))
-        series.plot(label=label, color=palette[i], **options)
-        label = ""
-
-    xs, ys = np.transpose(coords)
-    x = xs.max() + xnudge.get(cohort, 0.2)
-    y = ys.mean() + ynudge.get(cohort, 0)
-    text = f"{1900+cohort}s"
-    # plt.text(x, y, text, va="center")
-
+    est = estimates.loc[cohort]
+    plt.fill_between(est.index, est["low"], est["high"], color=palette[i], alpha=0.2, lw=0)
+    plt.plot(est.index, est["fraction"], color=palette[i], label=f"{1900+cohort}s")
 
 decorate_plot()
 legend = plt.gca().legend()

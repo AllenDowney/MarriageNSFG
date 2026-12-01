@@ -48,8 +48,10 @@ plt.rcParams["figure.figsize"] = [5, 3.7]
 from nsfg.utils import set_palette
 from nsfg.design import Design
 
-# ages at which the curves are estimated, monthly
-GRID = np.arange(13, 55, 1 / 12)
+# ages at which the curves are estimated, monthly; built from whole months
+# so integer ages are exact (13 + 120/12 by repeated addition is 23.00000000000007,
+# just past the last respondents interviewed at 23, which drops that point)
+GRID = np.arange(13 * 12, 55 * 12) / 12
 
 
 def add_durations(df):
