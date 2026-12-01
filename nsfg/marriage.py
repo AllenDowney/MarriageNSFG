@@ -47,7 +47,7 @@ RECONSTRUCTED = ["2015-2017", "2017-2019", "2022-2023"]
 
 # What MarriageNSFG reads from pdt-nsfg: {our column: pdt-nsfg's name}. Each
 # pdt-nsfg name is one variable across releases, or one of its concepts
-# (interview_date, birth_date, age_at_interview), so a column is filled in
+# (interview_date, birth_date, first_marriage_date, age_at_interview), so a column is filled in
 # every release that has it. `design_weight` is each release's own weight.
 # NAME:inap=0 means inapplicable counts as 0 (0 marriages for a woman never
 # married); refused and don't know stay NaN.
@@ -56,7 +56,8 @@ FEMALE = {
     "cmbirth": "birth_date",
     "ageint": "age_at_interview",  # completed years, where NCHS publishes it
     "finalwgt": "design_weight",
-    "cmmarrhx": "CMMARRHX",
+    # 1982 FMAR1MO, 1995-2013-2015 MARDAT01; 1988 and later releases below
+    "cmmarrhx": "first_marriage_date",
     "mardat01": "MARDAT01",
     "marend01": "MAREND01",
     "mardis01": "MARDIS01",
@@ -93,8 +94,6 @@ FEMALE = {
 # this analysis takes that variable: {our column: {release: pdt-nsfg's name}}.
 # The codes are made the same as later releases' in harmonize_female.
 FEMALE_BY_RELEASE = {
-    # first marriage date; 1988 is derived from F19M1MO and F15MO
-    "cmmarrhx": {"1982": "FMAR1MO", "1995": "MARDAT01"},
     # how the first marriage ended
     "marend01": {"1982": "F18_1", "1988": "F23M1"},
     # date of divorce from the first husband
