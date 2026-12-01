@@ -2,13 +2,13 @@
 
 Numbered tasks for tracking work. Each task has a permanent number; add new tasks at the end. Update status as work progresses.
 
-### Current focus (2026-11-30)
+### Current focus (2026-12-01)
 
 Cycle 12 (2022–2023) is in, the history is purged, and the harmonized extracts are published as a release. The next piece of work is Task 22: read the NSFG through pdt-nsfg instead of this repo's own per-cycle readers. PublicDataToolkit's Task 75 extended pdt-nsfg to every file and variable this repo reads, and left a plan for the switch.
 
 Open:
 
-- Task 22: Read the NSFG through pdt-nsfg — in progress. The readers read pdt-nsfg's data release `data-2026-11-30.1` through `pdt.load`, so a clone needs no pdt-nsfg checkout; outputs checked against the f30073b baseline and the notebooks re-executed (2026-11-30). Since then each table is read from pdt-nsfg in one request and harmonized in one function (phase 2, below), with `caseid` throughout. Extracts republished as release `data-2026-12-01` (2026-12-01, from 1326204). Remaining: the figures, and pdt-nsfg #4–#7. The notebooks that resample are now seeded (7f5b61f), so two runs give byte-identical figures; but the notebooks ask for PT Sans (`fonts-paratype`) and `nsfg.style` for Roboto, neither is installed on this machine, and matplotlib falls back to DejaVu Sans, so `figures/` keeps the old renders until the fonts are installed. conda-forge's `font-ttf-roboto` installs into the env's `fonts/`, which matplotlib's fontconfig lookup does not search.
+- Task 22: Read the NSFG through pdt-nsfg — in progress. Each table is one `pdt.load` request to pdt-nsfg's data release (now `data-2026-12-01.1`, toolkit v0.2.19), harmonized in one function, using pdt-nsfg's derived variables where it has them; cycle 13 (2024-2025) is in. Figures re-rendered with fonts installed (3cc06e6, then with cycle 13). Remaining: a new extracts release (the published `data-2026-12-01` lacks `stratum`, `psu` and cycle 13), pdt-nsfg #4's divorce and separation date concepts, #5 and #7, and the CLAUDE.md cycle list.
 - Task 18: Age at marriage is interval-censored from cycle 10 — reframed; `nsfg/intervals.py` written, estimator choice open.
 - Task 16: Weighted analysis instead of bootstrap resampling — done in code (2026-12-01); the extracts release and the blog post's method text wait on Allen. Estimates are weighted with design-based intervals (`nsfg/design.py`), tested against R's survey package; bands are 1.2–1.9x the bootstrap's, which understated them.
 - Task 17: Clean up `stop` cells and dead code so every notebook executes end to end — not started. `fertility` has 2 known errors (the `stop` and the cell after it); Task 16 fixed a third.
@@ -1302,5 +1302,12 @@ Toolkit v0.2.18: `missing_by` replaces the second request, so each table really 
 
 Published the extracts as release `data-2026-12-01`, built at 1326204 from pdt-nsfg `data-2026-11-30.2` with toolkit v0.2.18; `scripts/download_nsfg.py` points to it, and a fresh download verifies. Frame hashes: women 11616495807809742134, men 14221704863110085285.
 
-Waiting on: pdt-nsfg #4–#7.
+### Derived variables and cycle 13 (2026-12-01)
+
+- d60c522: pdt-nsfg's `EVRMARRY_H`, `MAREND01_H`, the decoded 1982 and 1988 dates (`_H`), and `first_marriage_date` for 1988 replace `_decode_month_unknown`, the 1988 first-marriage fallback, and the per-release ever-married and marriage-end code. The release list is pinned, so a new cycle is added on purpose. Against 0aff5b4: 4 women in 1988 lose a first-marriage date. They married more than once and NCHS left the date blank; the old fallback gave them their current marriage's date, a later marriage. Cohort tables moved at most 0.04 points.
+- 609193b: cycle 13 (2024-2025), new in that data release: 5,782 women (2,493 ever married), 4,624 men (1,609). Every variable read is there but `NCHILDHH`; NCHS's FAQ says 2022-2023 and 2024-2025 combine. Cycles 3-12 unchanged.
+- 6564835: everything re-run on 1982-2025, with `marriage_by_cohort_{sex}_comparison.png`: the previous estimates (437fb76, kept in `figures/previous/`) in gray under the new ones. Matched by age, women's estimates differ by under a point at 98.6% of ages (largest 2.5, 1980s at 42); men's up to 2.9 at the young end. The 1990s cohort now reaches 35 (women 62.5% married, 90% interval 58.4-66.6) and 34 (men 57.3%, 52.8-61.8).
+- cf994bb: draft post `jb/marriage_2024_2025.md`, in the site's table of contents, not deployed.
+
+Waiting on: pdt-nsfg #4 (divorce and separation date concepts), #5, #7.
 
