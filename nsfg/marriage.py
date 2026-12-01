@@ -5,15 +5,13 @@ Copyright 2014 Allen B. Downey
 License: GNU GPLv3 http://www.gnu.org/licenses/gpl.html
 """
 
-import warnings
-
 import numpy as np
 import pandas as pd
 
 import matplotlib.pyplot as plt
 
 
-from nsfg.paths import PDT_NSFG
+from nsfg.paths import PDT_NSFG_REPO, PDT_NSFG_VERSION
 
 
 def value_counts(series, **options):
@@ -27,17 +25,34 @@ def value_counts(series, **options):
     return series.value_counts(**options).sort_index()
 
 
+def _load_release(release, table, names, missing=None):
+    """One release's variables from pdt-nsfg's data release, by pdt.load.
+
+    load returns `release`, the key CASEID, then the variables asked for in
+    that order, under pdt-nsfg's names; this gives them back under ours.
+    """
+    from pdt import load
+
+    wanted = list(names.values())
+    frame = load(
+        PDT_NSFG_REPO, wanted, table=table, releases=[release],
+        version=PDT_NSFG_VERSION, missing=missing,
+    ).data
+    key = [] if any(str(n).upper() == "CASEID" for n in wanted) else ["CASEID"]
+    frame = frame.drop(columns=["release"] + key)
+    assert len(frame.columns) == len(names), (release, list(frame.columns), wanted)
+    frame.columns = [str(c).lower() for c in names]
+    return frame.reset_index(drop=True)
+
+
 def read_pdt(release, table, usecols, inap=None):
-    """Reads NSFG variables from pdt-nsfg's common-format files.
+    """Reads one release's NSFG variables from pdt-nsfg's data release.
 
-    Every code NCHS's documentation marks as refused, don't know, not
-    ascertained or inapplicable is NaN, typed by pdt-nsfg's metadata, as is
-    a blank. Each column gets the dtype pd.read_fwf would infer: int64 when
-    every value is a whole number, float64 otherwise.
-
-    pdt warns where a blank counts as inapplicable only by an inferred
-    correction; those warnings are dropped here, since a blank is NaN
-    either way.
+    pdt-nsfg types every code NCHS's documentation marks as refused, don't
+    know, not ascertained or inapplicable, and those are NaN here, as is a
+    blank. Implied decimals are divided out (ADDEXP, AGEBABY1, MAR2P), so no
+    reader divides them again. Each column gets the dtype pd.read_fwf would
+    infer: int64 when every value is a whole number, float64 otherwise.
 
     release: pdt-nsfg release id, like "2017-2019"
     table: "female" or "male"
@@ -49,19 +64,13 @@ def read_pdt(release, table, usecols, inap=None):
 
     returns: DataFrame with lowercase column names, in the order of usecols
     """
-    from pdt.extract import extract
-
     names = dict(usecols) if isinstance(usecols, dict) else {c: c for c in usecols}
-    with warnings.catch_warnings():
-        warnings.filterwarnings("ignore", message=r"\w+: code \. \(.*left null as inap")
-        frame = extract(PDT_NSFG, release, list(names.values()), table=table).frame
-        frame.columns = [str(c).lower() for c in names]
-        for ours, value in (inap or {}).items():
-            filled = extract(PDT_NSFG, release, [names[ours]], table=table, missing={"inap": value})
-            frame[ours] = filled.frame.iloc[:, 0].to_numpy()
+    frame = _load_release(release, table, names)
+    for ours, value in (inap or {}).items():
+        filled = _load_release(release, table, {ours: names[ours]}, missing={"inap": value})
+        frame[ours] = filled[ours].to_numpy()
     for col in frame.columns:
-        cells = frame[col].astype(object)
-        values = pd.to_numeric(cells.where(cells != ".")).astype(float)
+        values = frame[col].astype("Float64").astype(float)
         if values.notna().all() and (values % 1 == 0).all():
             values = values.astype(np.int64)
         frame[col] = values
@@ -227,7 +236,7 @@ def read_fem_resp_1982():
     df = read_pdt("1982", "female", columns)
 
     # pdt-nsfg labels 9999 "Missing" but types it valid, so it is not NaN yet
-    df["agebaby1"] = df["agebaby1"].replace(9999, np.nan) / 100.0
+    df["agebaby1"] = df["agebaby1"].replace(9999, np.nan)
     df["marend01"] = df["marend01"].replace(
         [4, 5, 7, 8, 9], [1, 2, np.nan, np.nan, np.nan]
     )
@@ -254,7 +263,6 @@ def read_fem_resp_1982():
     df.loc[df.cmmarrhx > 9000, "cmmarrhx"] -= 9000
     df.loc[df.cmdivorcx > 9000, "cmdivorcx"] -= 9000
     df.loc[df.cmstphsbx > 9000, "cmstphsbx"] -= 9000
-    df["addexp"] /= 10
 
     invalid = df["cmdivorcx"] < df["cmmarrhx"]
     df.loc[invalid, "cmdivorcx"] = np.nan
@@ -308,10 +316,9 @@ def read_fem_resp_1988():
     df.loc[df.currentcm > 90000, "currentcm"] -= 90000
     df.loc[df.cmdivorcx > 90000, "cmdivorcx"] -= 90000
     df.loc[df.cmstphsbx > 90000, "cmstphsbx"] -= 90000
-    df["addexp"] /= 10
 
     invalid = [0, 9999]
-    df["agebaby1"] = df["agebaby1"].replace(invalid, np.nan) / 100.0
+    df["agebaby1"] = df["agebaby1"].replace(invalid, np.nan)
     df["cmintvw"] = df["cmintvw"].replace(invalid, np.nan)
     df["cmbirth"] = df["cmbirth"].replace(invalid, np.nan)
     df["firstcm"] = df["firstcm"].replace(invalid, np.nan)
@@ -381,7 +388,6 @@ def read_fem_resp_1995():
     }
     df = read_pdt("1995", "female", columns)
 
-    df["agebaby1"] = df["agebaby1"] / 100.0
 
     # fill in educational variables
     df["bdegree"] = (df["hidegree"] >= 3).where(df["hidegree"].notna())
@@ -393,7 +399,6 @@ def read_fem_resp_1995():
     # make codes consistent with most recent cycles
     df["fmarital"] = df["fmarital"].replace([3, 4, 5, 6], [2, 3, 4, 5])
 
-    df["addexp"] /= 10
 
     df["evrmarry"] = df.timesmar > 0
     df["divorced"] = df.marend01 == 1
@@ -444,7 +449,6 @@ def read_fem_resp_2002():
 
     df = read_pdt("2002", "female", usecols)
 
-    df["agebaby1"] = df["agebaby1"] / 100.0
     df["tubs"] = df["tubs"].replace([1, 2], [1, 5])
     df["hyst"] = df["hyst"].replace([1, 2], [1, 5])
 
@@ -455,7 +459,6 @@ def read_fem_resp_2002():
         range(5, 16), [1, 1, 1, 2, 4, 5, 7, 8, 9, 11, 10]
     )
 
-    df["addexp"] /= 10
 
     df["evrmarry"] = df.evrmarry == 1
     df["divorced"] = df.marend01 == 1
@@ -503,7 +506,6 @@ def read_fem_resp_2010():
 
     df = read_pdt("2006-2010", "female", usecols)
 
-    df["agebaby1"] = df["agebaby1"] / 100.0
     df["tubs"] = df["tubs"].replace([1, 2], [1, 5])
     df["hyst"] = df["hyst"].replace([1, 2], [1, 5])
 
@@ -514,7 +516,6 @@ def read_fem_resp_2010():
         range(5, 16), [1, 1, 1, 2, 4, 5, 7, 8, 9, 11, 10]
     )
 
-    df["addexp"] /= 10
 
     invalid = df["cmdivorcx"] < df["cmmarrhx"]
     df.loc[invalid, "cmdivorcx"] = np.nan
@@ -565,7 +566,6 @@ def read_fem_resp_2013():
 
     df = read_pdt("2011-2013", "female", usecols)
 
-    df["agebaby1"] = df["agebaby1"] / 100.0
 
     # Fill in educational variables
     df["bdegree"] = (df["hieduc"] >= 12).where(df["hieduc"].notna())
@@ -574,7 +574,6 @@ def read_fem_resp_2013():
         range(5, 16), [1, 1, 1, 2, 4, 5, 7, 8, 9, 11, 10]
     )
 
-    df["addexp"] /= 10
 
     df["evrmarry"] = df.evrmarry == 1
     df["divorced"] = df.marend01 == 1
@@ -622,7 +621,6 @@ def read_fem_resp_2015():
 
     df = read_pdt("2013-2015", "female", usecols)
 
-    df["agebaby1"] = df["agebaby1"] / 100.0
 
     # Fill in educational variables
     df["bdegree"] = (df["hieduc"] >= 12).where(df["hieduc"].notna())
@@ -631,7 +629,6 @@ def read_fem_resp_2015():
         range(5, 16), [1, 1, 1, 2, 4, 5, 7, 8, 9, 11, 10]
     )
 
-    df["addexp"] /= 10
 
     df["evrmarry"] = df.evrmarry == 1
     df["divorced"] = df.marend01 == 1
@@ -685,7 +682,6 @@ def read_fem_resp_2017():
         range(5, 16), [1, 1, 1, 2, 4, 5, 7, 8, 9, 11, 10]
     )
 
-    df["addexp"] /= 10
 
     df["evrmarry"] = df.evrmarry == 1
     df["divorced"] = df.marend01 == 1
@@ -776,7 +772,6 @@ def read_fem_resp_2019():
     df["cycle"] = 11
 
     df["agemarry"] = (df.cmmarrhx - df.cmbirth) / 12.0
-    df["addexp"] /= 10
 
     # if married, we need agemarry; if not married, we need age
     df["missing"] = np.where(df.evrmarry, df.agemarry.isnull(), df.ager.isnull())
@@ -828,7 +823,6 @@ def read_fem_resp_2023():
     df["bdegree"] = (df["hieduc"] >= 8).where(df["hieduc"].notna())
     df["anycoll"] = df["hieduc"] >= 5
 
-    df["addexp"] /= 10
 
     df["evrmarry"] = df.evrmarry == 1
     df["divorced"] = df.marend01 == 1
@@ -898,7 +892,6 @@ def read_male_resp_2002():
         range(5, 16), [1, 1, 1, 2, 4, 5, 7, 8, 9, 11, 10]
     )
 
-    df["addexp"] /= 10
 
     # the way marriage ends are recorded is really confusing,
     # but it looks like marrend4 is the end of the first marriage.
@@ -956,7 +949,6 @@ def read_male_resp_2010():
         range(5, 16), [1, 1, 1, 2, 4, 5, 7, 8, 9, 11, 10]
     )
 
-    df["addexp"] /= 10
     df["cmmarrhx"] = df.mardat01
 
     df["evrmarry"] = df.evrmarry == 1
@@ -1001,7 +993,6 @@ def read_male_resp_2013():
 
     df = read_pdt("2011-2013", "male", usecols)
 
-    df["addexp"] /= 10
     df["cmmarrhx"] = df.mardat01
 
     # Fill in educational variables
@@ -1055,7 +1046,6 @@ def read_male_resp_2015():
 
     df = read_pdt("2013-2015", "male", usecols)
 
-    df["addexp"] /= 10
     df["cmmarrhx"] = df.mardat01
 
     # Fill in educational variables
@@ -1130,7 +1120,6 @@ def read_male_resp_2017():
     )
 
 
-    df["addexp"] /= 10
     df["evrmarry"] = df.evrmarry == 1
     df["divorced"] = df.marend01 == 1
     df["separated"] = df.marend01 == 2
@@ -1214,7 +1203,6 @@ def read_male_resp_2019():
 
     df["cmmarrhx"] = (df.mardat01 - 1900) * 12 + 6
 
-    df["addexp"] /= 10
     df["evrmarry"] = df.evrmarry == 1
     df["divorced"] = df.marend01 == 1
     df["separated"] = df.marend01 == 2
@@ -1282,7 +1270,6 @@ def read_male_resp_2023():
     df["bdegree"] = (df["hieduc"] >= 8).where(df["hieduc"].notna())
     df["anycoll"] = df["hieduc"] >= 5
 
-    df["addexp"] /= 10
 
     # since cmbirth and cmmarrhx are no longer included, we reconstruct them.
     # `ager` is the integer age at interview, so the true age lies in
