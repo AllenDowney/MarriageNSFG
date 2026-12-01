@@ -8,7 +8,7 @@ Cycle 12 (2022–2023) is in, the history is purged, and the harmonized extracts
 
 Open:
 
-- Task 22: Read the NSFG through pdt-nsfg — in progress. The readers read pdt-nsfg's data release `data-2026-11-30.1` through `pdt.load`, so a clone needs no pdt-nsfg checkout; outputs checked against the f30073b baseline and the notebooks re-executed (2026-11-30). Since then each table is read from pdt-nsfg in one request, and `read_female()` and `read_male()` return every cycle in one table, with `caseid` throughout. Remaining: the figures and a new extracts release (ask Allen first).
+- Task 22: Read the NSFG through pdt-nsfg — in progress. The readers read pdt-nsfg's data release `data-2026-11-30.1` through `pdt.load`, so a clone needs no pdt-nsfg checkout; outputs checked against the f30073b baseline and the notebooks re-executed (2026-11-30). Since then each table is read from pdt-nsfg in one request and harmonized in one function (phase 2, below), with `caseid` throughout. Remaining: the figures, a new extracts release (ask Allen first), toolkit v0.2.18's `missing_by`, and pdt-nsfg #4–#7.
 - Task 18: Age at marriage is interval-censored from cycle 10 — reframed; `nsfg/intervals.py` written, estimator choice open.
 - Task 16: Weighted analysis instead of bootstrap resampling, where the CIs allow it — not started.
 - Task 17: Clean up `stop` cells and dead code so every notebook executes end to end — not started. `fertility` has 3 known errors.
@@ -1286,4 +1286,31 @@ The switch above kept MarriageNSFG's old shape: 17 per-cycle functions, each fet
 Noted, not changed: for 2002–2013 the female first-marriage date is CMMARRHX. pdt-nsfg's `first_marriage_date` concept uses MARDAT01, which agrees in all but 15 of about 14,500 rows and has 81 values where CMMARRHX is blank. Switching would be an analysis change, with its own commit.
 
 The per-cycle functions remain inside `nsfg.marriage`, holding only each cycle's recodes (code changes, partial dates, reconstructed birth dates). Nothing outside the package calls them except the validators.
+
+### Phase 2: one harmonizing function per table (2026-11-30)
+
+Before (a266262): `load_nsfg` stacked every cycle, `_cycle` split it by release and renamed through `COLUMNS` (about 200 entries), 17 per-cycle readers recoded, and `read_female()`/`read_male()` stacked them again. After (79dbf62, 2a671b7): `read_female()` and `read_male()` each take one request and write every recode once, naming a release only where NCHS's codes or variables differ. `marriage.py` went from 1,428 lines to about 570; `_cycle`, `COLUMNS`, `clean_resp` and the per-cycle readers are gone. pdt's types are taken as float64 (its nullable types would turn the comparisons into `<NA>`, which `np.where` rejects); no `read_fwf` dtype emulation.
+
+What's left of the name maps:
+
+- `FEMALE` and `MALE`: our column name for each pdt-nsfg name across releases, kept because the notebooks use MarriageNSFG's names. The women's dates use pdt-nsfg's concepts `interview_date`, `birth_date`, `first_marriage_date` and `age_at_interview`; the weight is `design_weight`.
+- `FEMALE_BY_RELEASE`: 1982–1995's own variables for how the first marriage ended, its divorce date and its separation date. Survey facts, asked of pdt-nsfg as concepts (#4), with 1988's first marriage date, which is still derived here.
+- `MALE_BY_RELEASE`: 2002's TIMESMAR and MARREND4, and the number of biological children (EVRCHILN, BIOKIDS, NUMBIOKID). Survey facts; pdt-nsfg has no male concepts yet (#5).
+- `rmarital` from 1982's MARITAL, `rwant` from 1982–1988's WANTKID2: analysis choices (similar questions, not the same variable), kept and commented. So are the code merges (FMARITAL before 2002, HIEDUC's three code schemes, TUBS/HYST's 2 to 5) and the mid-year reconstruction from 2015-2017.
+- The month-unknown decoding (1982 +9000, 1988 +90000) is one function, `_decode_month_unknown`, until pdt-nsfg decodes them (#6).
+
+The comparison, against a266262 (79dbf62) and then 79dbf62 (2a671b7), row by row:
+
+- `evrmarry`: 3 women (1995) and 2 men (2002) are married by FMARNO and EVRMARRY but have TIMESMAR missing; the old rule `timesmar > 0` read the missing answer as never married. This is the missing-as-False problem the refactor was asked to fix, and the only place it changed a value. The validators' counts went from 6,841 to 6,844 and 1,752 to 1,754, with comments. `stillma` changes for 2 of the women.
+- `anycoll` and `bdegree` are now NaN where their source is, in every cycle (three cycles lacked it). No rows change: none of their sources is ever missing here.
+- `cmdivorcx`: the divorce-before-marriage rule now applies to every cycle, not just 1982 and 2006–2010: 2 rows in 2002.
+- Filled where the variable exists, since each is now read table-wide: `mardat01` in 1995 (6,844), `marstat` in 2017–2023 (11,707), `ageint` in 2015–2023 (17,281), men's `fmarno` in 2002 from TIMESMAR (4,926). Men's `marend01` in 2002 (576) is recoded to MAREND01's codes.
+- 2a671b7, women's `cmmarrhx` from `first_marriage_date` (MARDAT01 instead of CMMARRHX, 2002–2013-2015): 81 ever-married women get a date where CMMARRHX is blank, 2 lose one, 15 change; 4 divorce dates follow. pdt-nsfg asked to document the choice (#7).
+- Dtypes unchanged in the extracts (they were already float64); column order changed.
+
+Cohort tables: 79dbf62 changes them only through the 5 newly married respondents, in exactly their birth cohorts (women 1950s and 1970s, at most 0.03 points; men 1950s and 1980s, at most 0.36). 2a671b7 changes the women's by at most 0.42 points at any age (1980s at 43), and adds a quarter year to the ends of the 1990s and 2000s curves; 1930s and 1940s are unchanged, as they must be. Married by 25, 1930s to 1990s, before and after: 80.10 and 80.10, 79.27 and 79.27, 68.26 and 68.35, 54.23 and 54.22, 44.56 and 44.53, 34.79 and 34.83, 24.92 and 24.91. Tests, validators and notebook verdicts unchanged.
+
+Also learned: a check on pandas' nullable types (`(a > 0) != (b == 1)`, then `.sum()`) skips `<NA>` and reported 0 disagreements where there were 5. The rewrite found them.
+
+Waiting on: toolkit v0.2.18's `missing_by`, to replace the second request; pdt-nsfg #4–#7.
 

@@ -56,7 +56,8 @@ FEMALE = {
     "cmbirth": "birth_date",
     "ageint": "age_at_interview",  # completed years, where NCHS publishes it
     "finalwgt": "design_weight",
-    # 1982 FMAR1MO, 1995-2013-2015 MARDAT01; 1988 and later releases below
+    # 1982 FMAR1MO, 1995-2013-2015 MARDAT01, not CMMARRHX (pdt-nsfg #7);
+    # 1988 and 2015-2017 on are derived in read_female
     "cmmarrhx": "first_marriage_date",
     "mardat01": "MARDAT01",
     "marend01": "MAREND01",
@@ -92,7 +93,8 @@ FEMALE = {
 
 # Where an earlier release asks the same thing under a variable of its own,
 # this analysis takes that variable: {our column: {release: pdt-nsfg's name}}.
-# The codes are made the same as later releases' in harmonize_female.
+# The codes are made the same as later releases' in read_female. These are
+# survey facts pdt-nsfg should supply as concepts (pdt-nsfg #4).
 FEMALE_BY_RELEASE = {
     # how the first marriage ended
     "marend01": {"1982": "F18_1", "1988": "F23M1"},
@@ -130,6 +132,7 @@ MALE = {
     "ftfmode": "FTFMODE",
 }
 
+# The same for men, until pdt-nsfg declares male concepts (pdt-nsfg #5)
 MALE_BY_RELEASE = {
     # number of marriages; 2002 asks TIMESMAR
     "fmarno": {"2002": "TIMESMAR:inap=0"},
@@ -221,7 +224,7 @@ def _decode_month_unknown(df, rows, offset, columns):
     """Century months whose month is unknown, coded as offset + century month.
 
     1982 adds 9000 and 1988 adds 90000. This keeps the month NCHS coded and
-    drops the flag. pdt-nsfg doesn't decode these yet.
+    drops the flag. pdt-nsfg doesn't decode these yet (pdt-nsfg #6).
     """
     for col in columns:
         hit = rows & (df[col] > offset)
@@ -510,7 +513,9 @@ def validate_1988(df):
 
 def validate_1995(df):
     assert len(df) == 10847
-    assert len(df[df.evrmarry]) == 6844  # FMARNO, not TIMESMAR, which 3 married women lack (Task 22)
+    assert (
+        len(df[df.evrmarry]) == 6844
+    )  # FMARNO, not TIMESMAR, which 3 married women lack (Task 22)
     assert df.agemarry.value_counts().max() == 79
 
 
