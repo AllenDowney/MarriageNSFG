@@ -5,11 +5,11 @@ Copyright 2014 Allen B. Downey
 License: GNU GPLv3 http://www.gnu.org/licenses/gpl.html
 """
 
-import numpy as np
-import pandas as pd
+import functools
 
 import matplotlib.pyplot as plt
-
+import numpy as np
+import pandas as pd
 
 from nsfg.paths import PDT_NSFG_REPO, PDT_NSFG_VERSION
 
@@ -25,56 +25,472 @@ def value_counts(series, **options):
     return series.value_counts(**options).sort_index()
 
 
-def _load_release(release, table, names, missing=None):
-    """One release's variables from pdt-nsfg's data release, by pdt.load.
+# What MarriageNSFG takes from pdt-nsfg, by release: {our name: pdt-nsfg's
+# name}. pdt-nsfg names a variable the same way in every release it links, so
+# most of these repeat; the 1982-1995 names are those cycles' own variables for
+# what later cycles call the same thing, and matching them up is this
+# analysis's choice. `design_weight` is each release's declared weight;
+# `interview_date` and `birth_date` are pdt-nsfg's concepts, each release's own
+# variable for that date. NAME:inap=0 means inapplicable counts as 0 (a man not
+# asked how many children he has has none); refused and don't know stay NaN.
+#
+# Don't ask for a concept and the variable it resolves to in the same table:
+# pdt-nsfg returns the variable all null (pdt-nsfg issue #2). load_nsfg checks.
+COLUMNS = {
+    "female": {
+        "1982": {
+            "finalwgt": "design_weight",
+            "ageint": "AGE",
+            "mar2p": "MAR2P",
+            "cmmarrhx": "FMAR1MO",
+            "fmarital": "FMARITAL",
+            "cmintvw": "interview_date",
+            "cmbirth": "birth_date",
+            "marend01": "F18_1",
+            "cmdivorcx": "F21_1CM",
+            "cmstphsbx": "F22_1CM",
+            "fmarno": "FMARNO",
+            "rmarital": "MARITAL",
+            "parity": "PARITY",
+            "intent": "INTENT",  # Intentions for additional births
+            "addexp": "ADDEXP",  # Central number of additional births expected
+            "agebaby1": "AGEBABY1",  # Age at first live birth
+            "strloper": "STRLOPER",  # Type of sterilization operation
+            "wantkid2": "WANTKID2",  # Want another kid
+            "educat": "EDUCAT",  # Years of education
+        },
+        "1988": {
+            "finalwgt": "design_weight",
+            "ageint": "A_5",
+            "currentcm": "F15MO",
+            "firstcm": "F19M1MO",
+            "cmintvw": "interview_date",
+            "cmbirth": "birth_date",
+            "marend01": "F23M1",
+            "cmdivorcx": "F26M1MO",
+            "cmstphsbx": "F27M1MO",
+            "fmarno": "FMARNO",
+            "rmarital": "RMARITAL",
+            "parity": "PARITY",
+            "intent": "INTENT",  # Intentions for additional births
+            "addexp": "ADDEXP",  # Central number of additional births expected
+            "agebaby1": "AGEBABY1",  # Age at first live birth
+            "strloper": "STRLOPER",  # Type of sterilization operation
+            "wantkid2": "WANTKID2",  # Want another kid
+            "educat": "EDUCAT",  # Years of education
+            "fmarital": "FMARITAL",  # Formal marital status
+        },
+        "1995": {
+            "cmintvw": "interview_date",
+            "timesmar": "TIMESMAR",
+            "cmmarrhx": "MARDAT01",
+            "cmbirth": "birth_date",
+            "finalwgt": "design_weight",
+            "marend01": "MAREND01",
+            "cmdivorcx": "DIVDATH1",
+            "cmstphsbx": "WNSTPH1",
+            "marstat": "MARSTAT",
+            "fmarno": "FMARNO",
+            "rmarital": "RMARITAL",
+            "parity": "PARITY",
+            "intent": "INTENT",  # Intentions for additional births
+            "addexp": "ADDEXP",  # Central number of additional births expected
+            "agebaby1": "AGEBABY1",  # Age at first live birth
+            "strlopev": "STEROPEV",  # Ever had a sterilization operation
+            "hieduc": "HIEDUC",  # Highest level of education
+            "fmarital": "FMARITAL",
+            "hidegree": "HIDEGREE",  # Highest degree obtained
+        },
+        "2002": {
+            "caseid": "CASEID",
+            "cmmarrhx": "CMMARRHX",
+            "cmdivorcx": "CMDIVORCX",
+            "cmbirth": "birth_date",
+            "cmintvw": "interview_date",
+            "evrmarry": "EVRMARRY",
+            "parity": "PARITY",
+            "finalwgt": "design_weight",
+            "mardat01": "MARDAT01",
+            "marend01": "MAREND01",
+            "mardis01": "MARDIS01",
+            "rmarital": "RMARITAL",
+            "fmarital": "FMARITAL",
+            "fmarno": "FMARNO",
+            "mar1diss": "MAR1DISS",
+            "intent": "INTENT",  # Intentions for additional births
+            "addexp": "ADDEXP",  # Central number of additional births expected
+            "agebaby1": "AGEBABY1",  # Age at first live birth
+            "strloper": "STRLOPER",  # Type of sterilization operation in effect
+            "tubs": "TUBS",  # R is surgically sterile at interview due to tubal sterilization
+            "hyst": "HYST",  # R is surgically sterile at interview due to hysterectomy
+            "rwant": "RWANT",  # Want more children
+            "hieduc": "HIEDUC",  # Highest level of education
+            "havedeg": "HAVEDEG",  # Highest degree obtained
+            "degrees": "DEGREES",  # Highest degree obtained
+        },
+        "2006-2010": {
+            "caseid": "CASEID",
+            "cmmarrhx": "CMMARRHX",
+            "cmdivorcx": "CMDIVORCX",
+            "cmbirth": "birth_date",
+            "cmintvw": "interview_date",
+            "evrmarry": "EVRMARRY",
+            "parity": "PARITY",
+            "finalwgt": "design_weight",
+            "mardat01": "MARDAT01",
+            "marend01": "MAREND01",
+            "mardis01": "MARDIS01",
+            "rmarital": "RMARITAL",
+            "fmarital": "FMARITAL",
+            "fmarno": "FMARNO",
+            "mar1diss": "MAR1DISS",
+            "nchildhh": "NCHILDHH",  # Number of respondent's children (18 or younger) living in household
+            "intent": "INTENT",  # Intentions for additional births
+            "addexp": "ADDEXP",  # Central number of additional births expected
+            "agebaby1": "AGEBABY1",  # Age at first live birth
+            "strloper": "STRLOPER",  # Type of sterilization operation in effect
+            "tubs": "TUBS",  # R is surgically sterile at interview due to tubal sterilization
+            "hyst": "HYST",  # R is surgically sterile at interview due to hysterectomy
+            "rwant": "RWANT",  # Want more children
+            "hieduc": "HIEDUC",  # Highest level of education
+            "degrees": "DEGREES",  # Highest degree obtained
+        },
+        "2011-2013": {
+            "caseid": "CASEID",
+            "cmmarrhx": "CMMARRHX",
+            "cmdivorcx": "CMDIVORCX",
+            "cmbirth": "birth_date",
+            "cmintvw": "interview_date",
+            "evrmarry": "EVRMARRY",
+            "parity": "PARITY",
+            "finalwgt": "design_weight",
+            "mardat01": "MARDAT01",
+            "marend01": "MAREND01",
+            "mardis01": "MARDIS01",
+            "rmarital": "RMARITAL",
+            "fmarital": "FMARITAL",
+            "fmarno": "FMARNO",
+            "mar1diss": "MAR1DISS",
+            "nchildhh": "NCHILDHH",  # Number of respondent's children (18 or younger) living in household
+            "intent": "INTENT",  # Intentions for additional births
+            "addexp": "ADDEXP",  # Central number of additional births expected
+            "agebaby1": "AGEBABY1",  # Age at first live birth
+            "strloper": "STRLOPER",  # Type of sterilization operation in effect
+            "tubs": "TUBS",  # R is surgically sterile at interview due to tubal sterilization
+            "hyst": "HYST",  # R is surgically sterile at interview due to hysterectomy
+            "rwant": "RWANT",  # Want more children
+            "hieduc": "HIEDUC",  # Highest level of education
+        },
+        "2013-2015": {
+            "caseid": "CASEID",
+            "cmmarrhx": "CMMARRHX",
+            "cmdivorcx": "CMDIVORCX",
+            "cmbirth": "birth_date",
+            "cmintvw": "interview_date",
+            "evrmarry": "EVRMARRY",
+            "parity": "PARITY",
+            "finalwgt": "design_weight",
+            "mardat01": "MARDAT01",
+            "marend01": "MAREND01",
+            "mardis01": "MARDIS01",
+            "rmarital": "RMARITAL",
+            "fmarital": "FMARITAL",
+            "fmarno": "FMARNO",
+            "mar1diss": "MAR1DISS",
+            "nchildhh": "NCHILDHH",  # Number of respondent's children (18 or younger) living in household
+            "intent": "INTENT",  # Intentions for additional births
+            "addexp": "ADDEXP",  # Central number of additional births expected
+            "agebaby1": "AGEBABY1",  # Age at first live birth
+            "strloper": "STRLOPER",  # Type of sterilization operation in effect
+            "tubs": "TUBS",  # R is surgically sterile at interview due to tubal sterilization
+            "hyst": "HYST",  # R is surgically sterile at interview due to hysterectomy
+            "rwant": "RWANT",  # Want more children
+            "hieduc": "HIEDUC",  # Highest level of education
+        },
+        "2015-2017": {
+            "caseid": "CASEID",
+            "cmintvw": "interview_date",
+            "ager": "AGER",
+            "evrmarry": "EVRMARRY",
+            "parity": "PARITY",
+            "finalwgt": "design_weight",
+            "mardat01": "MARDAT01",
+            "marend01": "MAREND01",
+            "mardis01": "MARDIS01",
+            "rmarital": "RMARITAL",
+            "fmarital": "FMARITAL",
+            "fmarno": "FMARNO",
+            "nchildhh": "NCHILDHH",  # Number of respondent's children (18 or younger) living in household
+            "intent": "INTENT",  # Intentions for additional births
+            "addexp": "ADDEXP",  # Central number of additional births expected
+            "agebaby1": "AGEBABY1",  # Age at first live birth
+            "strloper": "STRLOPER",  # Type of sterilization operation in effect
+            "tubs": "TUBS",  # R is surgically sterile at interview due to tubal sterilization
+            "hyst": "HYST",  # R is surgically sterile at interview due to hysterectomy
+            "rwant": "RWANT",  # Want more children
+            "hieduc": "HIEDUC",  # Highest level of education
+        },
+        "2017-2019": {
+            "caseid": "CASEID",
+            "cmintvw": "interview_date",
+            "ager": "AGER",
+            "evrmarry": "EVRMARRY",
+            "parity": "PARITY",  # Number of live births
+            "finalwgt": "design_weight",
+            "mardat01": "MARDAT01",
+            "marend01": "MAREND01",  # how first marriage ended
+            "mardis01": "MARDIS01",  # year of first marriage dissolution
+            "rmarital": "RMARITAL",  # informal marital status
+            "fmarital": "FMARITAL",  # formal marital status
+            "fmarno": "FMARNO",  # number of formal marriages
+            "nchildhh": "NCHILDHH",  # Number of respondent's children (18 or younger) living in household
+            "intent": "INTENT",  # Intentions for additional births
+            "addexp": "ADDEXP",  # Central number of additional births expected
+            "agebaby1": "AGEBABY1",  # Age at first live birth
+            "strloper": "STRLOPER",  # Type of sterilization operation in effect
+            "tubs": "TUBS",  # R is surgically sterile at interview due to tubal sterilization
+            "hyst": "HYST",  # R is surgically sterile at interview due to hysterectomy
+            "rwant": "RWANT",  # Want more children
+            "hieduc": "HIEDUC",  # Highest level of education
+        },
+        "2022-2023": {
+            "caseid": "CASEID",
+            "cmintvw": "interview_date",
+            "ager": "AGER",
+            "evrmarry": "EVRMARRY",
+            "parity": "PARITY",  # Number of live births
+            "finalwgt": "design_weight",
+            "mardat01": "MARDAT01",
+            "marend01": "MAREND01",  # how first marriage ended
+            "mardis01": "MARDIS01",  # year of first marriage dissolution
+            "rmarital": "RMARITAL",  # informal marital status
+            "fmarital": "FMARITAL",  # formal marital status
+            "fmarno": "FMARNO",  # number of formal marriages
+            "nchildhh": "NCHILDHH",  # Number of respondent's children (18 or younger) living in household
+            "intent": "INTENT",  # Intentions for additional births
+            "addexp": "ADDEXP",  # Central number of additional births expected
+            "strloper": "STRLOPER",  # Type of sterilization operation in effect
+            "tubs": "TUBS",  # R is surgically sterile at interview due to tubal sterilization
+            "hyst": "HYST",  # R is surgically sterile at interview due to hysterectomy
+            "rwant": "RWANT",  # Want more children
+            "hieduc": "HIEDUC",  # Highest level of education
+            "ftfmode": "FTFMODE",  # Interview mode: 1=in-person, 2=online/web (cycle 12 only)
+            "agebaby1": "AGEBABY1",  # Age at first live birth
+        },
+    },
+    "male": {
+        "2002": {
+            "caseid": "CASEID",
+            "mardat01": "MARDAT01",
+            "cmdivw": "CMDIVW",
+            "cmbirth": "CMBIRTH",
+            "cmintvw": "CMINTVW",
+            "evrmarry": "EVRMARRY",
+            "finalwgt": "design_weight",
+            "fmarital": "FMARITAL",
+            "timesmar": "TIMESMAR",
+            "marrend4": "MARREND4",
+            "rmarital": "RMARITAL",
+            "addexp": "ADDEXP",
+            "intent": "INTENT",
+            "evrchil": "EVRCHIL",  # Ever had a biological child
+            "evrchiln": "EVRCHILN",  # Number of biological children
+            "everoper": "EVEROPER",  # Ever had an operation to prevent pregnancy
+            "rwant": "RWANT",  # Want more children
+            "hieduc": "HIEDUC",  # Highest level of education
+            "numbiokid": "EVRCHILN:inap=0",  # a man not asked how many children he has has none
+        },
+        "2006-2010": {
+            "caseid": "CASEID",
+            "mardat01": "MARDAT01",
+            "cmdivw": "CMDIVW",
+            "cmbirth": "CMBIRTH",
+            "cmintvw": "CMINTVW",
+            "evrmarry": "EVRMARRY",
+            "finalwgt": "design_weight",
+            "marend01": "MAREND01",
+            "rmarital": "RMARITAL",
+            "fmarital": "FMARITAL",
+            "fmarno": "FMARNO",
+            "mar1diss": "MAR1DISS",
+            "addexp": "ADDEXP",
+            "intent": "INTENT",
+            "evrchil": "EVRCHIL",  # Ever had a biological child
+            "evrchiln": "EVRCHILN",  # Number of biological children
+            "everoper": "EVEROPER",  # Ever had an operation to prevent pregnancy
+            "rwant": "RWANT",  # Want more children
+            "hieduc": "HIEDUC",  # Highest level of education
+            "numbiokid": "EVRCHILN:inap=0",  # a man not asked how many children he has has none
+        },
+        "2011-2013": {
+            "caseid": "CASEID",
+            "mardat01": "MARDAT01",
+            "cmdivw": "CMDIVW",
+            "cmbirth": "CMBIRTH",
+            "cmintvw": "CMINTVW",
+            "evrmarry": "EVRMARRY",
+            "finalwgt": "design_weight",
+            "marend01": "MAREND01",
+            "rmarital": "RMARITAL",
+            "fmarital": "FMARITAL",
+            "fmarno": "FMARNO",
+            "mar1diss": "MAR1DISS",
+            "addexp": "ADDEXP",
+            "intent": "INTENT",
+            "biokids": "BIOKIDS",  # Number of biological children
+            "everoper": "EVEROPER",  # Ever had an operation to prevent pregnancy
+            "rwant": "RWANT",  # Want more children
+            "hieduc": "HIEDUC",  # Highest level of education
+        },
+        "2013-2015": {
+            "caseid": "CASEID",
+            "mardat01": "MARDAT01",
+            "cmdivw": "CMDIVW",
+            "cmbirth": "CMBIRTH",
+            "cmintvw": "CMINTVW",
+            "evrmarry": "EVRMARRY",
+            "finalwgt": "design_weight",
+            "marend01": "MAREND01",
+            "rmarital": "RMARITAL",
+            "fmarital": "FMARITAL",
+            "fmarno": "FMARNO",
+            "mar1diss": "MAR1DISS",
+            "addexp": "ADDEXP",
+            "intent": "INTENT",
+            "biokids": "BIOKIDS",  # Number of biological children
+            "everoper": "EVEROPER",  # Ever had an operation to prevent pregnancy
+            "rwant": "RWANT",  # Want more children
+            "hieduc": "HIEDUC",  # Highest level of education
+        },
+        "2015-2017": {
+            "caseid": "CASEID",
+            "mardat01": "MARDAT01",
+            "cmintvw": "CMINTVW",
+            "ager": "AGER",
+            "evrmarry": "EVRMARRY",
+            "finalwgt": "design_weight",
+            "marend01": "MAREND01",
+            "rmarital": "RMARITAL",
+            "fmarital": "FMARITAL",
+            "fmarno": "FMARNO",
+            "mar1diss": "MAR1DISS",
+            "addexp": "ADDEXP",
+            "intent": "INTENT",
+            "biokids": "BIOKIDS",  # Number of biological children
+            "everoper": "EVEROPER",  # Ever had an operation to prevent pregnancy
+            "rwant": "RWANT",  # Want more children
+            "hieduc": "HIEDUC",  # Highest level of education
+        },
+        "2017-2019": {
+            "caseid": "CASEID",
+            "mardat01": "MARDAT01",
+            "cmintvw": "CMINTVW",
+            "ager": "AGER",
+            "evrmarry": "EVRMARRY",
+            "finalwgt": "design_weight",
+            "marend01": "MAREND01",
+            "rmarital": "RMARITAL",
+            "fmarital": "FMARITAL",
+            "fmarno": "FMARNO",
+            "mar1diss": "MAR1DISS",
+            "addexp": "ADDEXP",
+            "intent": "INTENT",
+            "biokids": "BIOKIDS",  # Number of biological children
+            "everoper": "EVEROPER",  # Ever had an operation to prevent pregnancy
+            "rwant": "RWANT",  # Want more children
+            "hieduc": "HIEDUC",  # Highest level of education
+        },
+        "2022-2023": {
+            "caseid": "CASEID",  # Case ID
+            "mardat01": "MARDAT01",  # Date of first marriage
+            "cmintvw": "CMINTVW",  # Date of interview
+            "ager": "AGER",  # Age of respondent at interview
+            "evrmarry": "EVRMARRY",  # Ever married
+            "finalwgt": "design_weight",  # Final weight
+            "marend01": "MAREND01",  # How first marriage ended
+            "rmarital": "RMARITAL",  # Informal marital status
+            "fmarital": "FMARITAL",  # Formal marital status
+            "fmarno": "FMARNO",  # Number of formal marriages
+            "mar1diss": "MAR1DISS",  # Year of first marriage dissolution
+            "addexp": "ADDEXP",  # Central number of additional births expected
+            "intent": "INTENT",  # Intentions for additional births
+            "evbiokid": "EVBIOKID",  # Ever had a biological child
+            "numbiokid": "NUMBIOKID:inap=0",  # Number of biological children
+            "everoper": "EVEROPER",  # Ever had an operation to prevent pregnancy
+            "rwant": "RWANT",  # Want more children
+            "hieduc": "HIEDUC",  # Highest level of education
+            "ftfmode": "FTFMODE",  # Interview mode: 1=in-person, 2=online/web (cycle 12 only)
+        },
+    },
+}
 
-    load returns `release`, the key CASEID, then the variables asked for in
-    that order, under pdt-nsfg's names; this gives them back under ours.
+
+def _wanted(table):
+    """pdt-nsfg names asked for in one table, in first-use order."""
+    names = (n for spec in COLUMNS[table].values() for n in spec.values())
+    return list(dict.fromkeys(n for n in names if n not in ("CASEID", "design_weight")))
+
+
+@functools.cache
+def load_nsfg(table):
+    """Every release of one NSFG table, in one request to pdt-nsfg.
+
+    The variables are those COLUMNS lists for any release, read by pdt.load
+    from pdt-nsfg's data release (nsfg.paths.PDT_NSFG_VERSION) and stacked: one
+    row per respondent, with `release`, `CASEID` and `design_weight`. pdt-nsfg
+    types refused, don't know, not ascertained and inapplicable codes, which
+    arrive as null, and divides out implied decimals (ADDEXP, AGEBABY1, MAR2P).
+
+    table: "female" or "male"
+
+    returns: DataFrame, pdt-nsfg's names
     """
     from pdt import load
 
-    wanted = list(names.values())
+    wanted = _wanted(table)
+    plain = [n for n in wanted if not n.endswith(":inap=0")]
     frame = load(
-        PDT_NSFG_REPO, wanted, table=table, releases=[release],
-        version=PDT_NSFG_VERSION, missing=missing,
+        PDT_NSFG_REPO, plain, table=table, version=PDT_NSFG_VERSION, design=True
     ).data
-    key = [] if any(str(n).upper() == "CASEID" for n in wanted) else ["CASEID"]
-    frame = frame.drop(columns=["release"] + key)
-    assert len(frame.columns) == len(names), (release, list(frame.columns), wanted)
-    frame.columns = [str(c).lower() for c in names]
-    return frame.reset_index(drop=True)
+    # missing= applies to every variable in a request, so the variables where
+    # inapplicable is 0 come in a second one
+    zeros = [n.split(":")[0] for n in wanted if n.endswith(":inap=0")]
+    if zeros:
+        filled = load(
+            PDT_NSFG_REPO,
+            zeros,
+            table=table,
+            version=PDT_NSFG_VERSION,
+            missing={"inap": 0},
+        ).data
+        assert (filled["CASEID"].to_numpy() == frame["CASEID"].to_numpy()).all()
+        for name in zeros:
+            frame[name + ":inap=0"] = filled[name].to_numpy()
+    empty = [n for n in wanted if frame[n].isna().all()]
+    assert not empty, f"pdt-nsfg returned no values for {empty} (pdt-nsfg issue #2?)"
+    return frame
 
 
-def read_pdt(release, table, usecols, inap=None):
-    """Reads one release's NSFG variables from pdt-nsfg's data release.
+def _cycle(table, release):
+    """One release's rows of load_nsfg(table), under our names.
 
-    pdt-nsfg types every code NCHS's documentation marks as refused, don't
-    know, not ascertained or inapplicable, and those are NaN here, as is a
-    blank. Implied decimals are divided out (ADDEXP, AGEBABY1, MAR2P), so no
-    reader divides them again. Each column gets the dtype pd.read_fwf would
-    infer: int64 when every value is a whole number, float64 otherwise.
-
-    release: pdt-nsfg release id, like "2017-2019"
-    table: "female" or "male"
-    usecols: variable names, in any case, or {our name: NCHS name} where
-        this repo uses names of its own (1982-1995)
-    inap: {our name: value} for variables where inapplicable has a value in
-        this analysis, like 0 children for a man never asked how many he
-        has. Refused and don't know stay NaN.
-
-    returns: DataFrame with lowercase column names, in the order of usecols
+    Each column gets the dtype pd.read_fwf would infer from that release's
+    values alone: int64 when every value is a whole number, float64 otherwise.
     """
-    names = dict(usecols) if isinstance(usecols, dict) else {c: c for c in usecols}
-    frame = _load_release(release, table, names)
-    for ours, value in (inap or {}).items():
-        filled = _load_release(release, table, {ours: names[ours]}, missing={"inap": value})
-        frame[ours] = filled[ours].to_numpy()
-    for col in frame.columns:
-        values = frame[col].astype("Float64").astype(float)
+    stack = load_nsfg(table)
+    rows = stack[stack["release"] == release]
+    df = pd.DataFrame(
+        {
+            ours: rows[theirs].to_numpy()
+            for ours, theirs in COLUMNS[table][release].items()
+        }
+    )
+    for col in df.columns:
+        values = df[col].astype("Float64").astype(float)
         if values.notna().all() and (values % 1 == 0).all():
             values = values.astype(np.int64)
-        frame[col] = values
-    return frame
+        df[col] = values
+    return df
 
 
 def underride(d, **options):
@@ -211,29 +627,7 @@ def read_fem_resp_1982():
 
     returns: DataFrame
     """
-    # our name: NCHS's name in its SAS setup program
-    columns = {
-        "finalwgt": "FINALWT",
-        "ageint": "AGE",
-        "mar2p": "MAR2P",
-        "cmmarrhx": "FMAR1MO",
-        "fmarital": "FMARITAL",
-        "cmintvw": "R7_CM",
-        "cmbirth": "CMBIRTH",
-        "marend01": "F18_1",
-        "cmdivorcx": "F21_1CM",
-        "cmstphsbx": "F22_1CM",
-        "fmarno": "FMARNO",
-        "rmarital": "MARITAL",
-        "parity": "PARITY",
-        "intent": "INTENT",  # Intentions for additional births
-        "addexp": "ADDEXP",  # Central number of additional births expected
-        "agebaby1": "AGEBABY1",  # Age at first live birth
-        "strloper": "STRLOPER",  # Type of sterilization operation
-        "wantkid2": "WANTKID2",  # Want another kid
-        "educat": "EDUCAT",  # Years of education
-    }
-    df = read_pdt("1982", "female", columns)
+    df = _cycle("female", "1982")
 
     df["marend01"] = df["marend01"].replace([4, 5], [1, 2])
 
@@ -281,29 +675,7 @@ def read_fem_resp_1988():
     Read as if were a standard ascii file
     returns: DataFrame
     """
-    # our name: NCHS's name in its SAS setup program
-    columns = {
-        "finalwgt": "W5",
-        "ageint": "A_5",
-        "currentcm": "F15MO",
-        "firstcm": "F19M1MO",
-        "cmintvw": "QDICMO",
-        "cmbirth": "A_3",
-        "marend01": "F23M1",
-        "cmdivorcx": "F26M1MO",
-        "cmstphsbx": "F27M1MO",
-        "fmarno": "FMARNO",
-        "rmarital": "RMARITAL",
-        "parity": "PARITY",
-        "intent": "INTENT",  # Intentions for additional births
-        "addexp": "ADDEXP",  # Central number of additional births expected
-        "agebaby1": "AGEBABY1",  # Age at first live birth
-        "strloper": "STRLOPER",  # Type of sterilization operation
-        "wantkid2": "WANTKID2",  # Want another kid
-        "educat": "EDUCAT",  # Years of education
-        "fmarital": "FMARITAL",  # Formal marital status
-    }
-    df = read_pdt("1988", "female", columns)
+    df = _cycle("female", "1988")
 
     # CM values above 90000 indicate month unknown
     df.loc[df.cmintvw > 90000, "cmintvw"] -= 90000
@@ -353,31 +725,7 @@ def read_fem_resp_1995():
 
     returns: DataFrame
     """
-    # our name: NCHS's name in its SAS setup program
-    columns = {
-        "cmintvw": "A_DOI",
-        "timesmar": "TIMESMAR",
-        "cmmarrhx": "MARDAT01",
-        "cmbirth": "BDAYCENM",
-        "finalwgt": "POST_WT",
-        "marend01": "MAREND01",
-        "cmdivorcx": "DIVDATH1",
-        "cmstphsbx": "WNSTPH1",
-        "marstat": "MARSTAT",
-        "fmarno": "FMARNO",
-        "rmarital": "RMARITAL",
-        "parity": "PARITY",
-        "intent": "INTENT",  # Intentions for additional births
-        "addexp": "ADDEXP",  # Central number of additional births expected
-        "agebaby1": "AGEBABY1",  # Age at first live birth
-        "strlopev": "STEROPEV",  # Ever had a sterilization operation
-        # no version of rwant was asked in this cycle
-        "hieduc": "HIEDUC",  # Highest level of education
-        "fmarital": "FMARITAL",
-        "hidegree": "HIDEGREE",  # Highest degree obtained
-    }
-    df = read_pdt("1995", "female", columns)
-
+    df = _cycle("female", "1995")
 
     # fill in educational variables
     df["bdegree"] = (df["hidegree"] >= 3).where(df["hidegree"].notna())
@@ -388,7 +736,6 @@ def read_fem_resp_1995():
 
     # make codes consistent with most recent cycles
     df["fmarital"] = df["fmarital"].replace([3, 4, 5, 6], [2, 3, 4, 5])
-
 
     df["evrmarry"] = df.timesmar > 0
     df["divorced"] = df.marend01 == 1
@@ -408,36 +755,8 @@ def read_fem_resp_2002():
 
     returns: DataFrame
     """
-    usecols = [
-        "caseid",
-        "cmmarrhx",
-        "cmdivorcx",
-        "cmbirth",
-        "cmintvw",
-        "evrmarry",
-        "parity",
-        "finalwgt",
-        "mardat01",
-        "marend01",
-        "mardis01",
-        "rmarital",
-        "fmarital",
-        "fmarno",
-        "mar1diss",
-        # "nchildhh",  # Number of respondent's children (18 or younger) living in household
-        "intent",  # Intentions for additional births
-        "addexp",  # Central number of additional births expected
-        "agebaby1",  # Age at first live birth
-        "strloper",  # Type of sterilization operation in effect
-        "tubs",  # R is surgically sterile at interview due to tubal sterilization
-        "hyst",  # R is surgically sterile at interview due to hysterectomy
-        "rwant",  # Want more children
-        "hieduc",  # Highest level of education
-        "havedeg",  # Highest degree obtained
-        "degrees",  # Highest degree obtained
-    ]
 
-    df = read_pdt("2002", "female", usecols)
+    df = _cycle("female", "2002")
 
     df["tubs"] = df["tubs"].replace([1, 2], [1, 5])
     df["hyst"] = df["hyst"].replace([1, 2], [1, 5])
@@ -448,7 +767,6 @@ def read_fem_resp_2002():
     df["hieduc"] = df["hieduc"].replace(
         range(5, 16), [1, 1, 1, 2, 4, 5, 7, 8, 9, 11, 10]
     )
-
 
     df["evrmarry"] = df.evrmarry == 1
     df["divorced"] = df.marend01 == 1
@@ -466,35 +784,8 @@ def read_fem_resp_2010():
 
     returns: DataFrame
     """
-    usecols = [
-        "caseid",
-        "cmmarrhx",
-        "cmdivorcx",
-        "cmbirth",
-        "cmintvw",
-        "evrmarry",
-        "parity",
-        "wgtq1q16",
-        "mardat01",
-        "marend01",
-        "mardis01",
-        "rmarital",
-        "fmarital",
-        "fmarno",
-        "mar1diss",
-        "nchildhh",  # Number of respondent's children (18 or younger) living in household
-        "intent",  # Intentions for additional births
-        "addexp",  # Central number of additional births expected
-        "agebaby1",  # Age at first live birth
-        "strloper",  # Type of sterilization operation in effect
-        "tubs",  # R is surgically sterile at interview due to tubal sterilization
-        "hyst",  # R is surgically sterile at interview due to hysterectomy
-        "rwant",  # Want more children
-        "hieduc",  # Highest level of education
-        "degrees",  # Highest degree obtained
-    ]
 
-    df = read_pdt("2006-2010", "female", usecols)
+    df = _cycle("female", "2006-2010")
 
     df["tubs"] = df["tubs"].replace([1, 2], [1, 5])
     df["hyst"] = df["hyst"].replace([1, 2], [1, 5])
@@ -506,7 +797,6 @@ def read_fem_resp_2010():
         range(5, 16), [1, 1, 1, 2, 4, 5, 7, 8, 9, 11, 10]
     )
 
-
     invalid = df["cmdivorcx"] < df["cmmarrhx"]
     df.loc[invalid, "cmdivorcx"] = np.nan
 
@@ -516,7 +806,6 @@ def read_fem_resp_2010():
     df["widowed"] = df.marend01 == 3
     df["stillma"] = (df.fmarno == 1) & (df.fmarital == 1)
 
-    df = df.rename(columns={"wgtq1q16": "finalwgt"})
     df["cycle"] = 7
     clean_resp(df)
     return df
@@ -527,35 +816,8 @@ def read_fem_resp_2013():
 
     returns: DataFrame
     """
-    usecols = [
-        "caseid",
-        "cmmarrhx",
-        "cmdivorcx",
-        "cmbirth",
-        "cmintvw",
-        "evrmarry",
-        "parity",
-        "wgt2011_2013",
-        "mardat01",
-        "marend01",
-        "mardis01",
-        "rmarital",
-        "fmarital",
-        "fmarno",
-        "mar1diss",
-        "nchildhh",  # Number of respondent's children (18 or younger) living in household
-        "intent",  # Intentions for additional births
-        "addexp",  # Central number of additional births expected
-        "agebaby1",  # Age at first live birth
-        "strloper",  # Type of sterilization operation in effect
-        "tubs",  # R is surgically sterile at interview due to tubal sterilization
-        "hyst",  # R is surgically sterile at interview due to hysterectomy
-        "rwant",  # Want more children
-        "hieduc",  # Highest level of education
-    ]
 
-    df = read_pdt("2011-2013", "female", usecols)
-
+    df = _cycle("female", "2011-2013")
 
     # Fill in educational variables
     df["bdegree"] = (df["hieduc"] >= 12).where(df["hieduc"].notna())
@@ -564,14 +826,12 @@ def read_fem_resp_2013():
         range(5, 16), [1, 1, 1, 2, 4, 5, 7, 8, 9, 11, 10]
     )
 
-
     df["evrmarry"] = df.evrmarry == 1
     df["divorced"] = df.marend01 == 1
     df["separated"] = df.marend01 == 2
     df["widowed"] = df.marend01 == 3
     df["stillma"] = (df.fmarno == 1) & (df.fmarital == 1)
 
-    df = df.rename(columns={"wgt2011_2013": "finalwgt"})
     df["cycle"] = 8
     clean_resp(df)
     return df
@@ -582,35 +842,8 @@ def read_fem_resp_2015():
 
     returns: DataFrame
     """
-    usecols = [
-        "caseid",
-        "cmmarrhx",
-        "cmdivorcx",
-        "cmbirth",
-        "cmintvw",
-        "evrmarry",
-        "parity",
-        "wgt2013_2015",
-        "mardat01",
-        "marend01",
-        "mardis01",
-        "rmarital",
-        "fmarital",
-        "fmarno",
-        "mar1diss",
-        "nchildhh",  # Number of respondent's children (18 or younger) living in household
-        "intent",  # Intentions for additional births
-        "addexp",  # Central number of additional births expected
-        "agebaby1",  # Age at first live birth
-        "strloper",  # Type of sterilization operation in effect
-        "tubs",  # R is surgically sterile at interview due to tubal sterilization
-        "hyst",  # R is surgically sterile at interview due to hysterectomy
-        "rwant",  # Want more children
-        "hieduc",  # Highest level of education
-    ]
 
-    df = read_pdt("2013-2015", "female", usecols)
-
+    df = _cycle("female", "2013-2015")
 
     # Fill in educational variables
     df["bdegree"] = (df["hieduc"] >= 12).where(df["hieduc"].notna())
@@ -619,14 +852,12 @@ def read_fem_resp_2015():
         range(5, 16), [1, 1, 1, 2, 4, 5, 7, 8, 9, 11, 10]
     )
 
-
     df["evrmarry"] = df.evrmarry == 1
     df["divorced"] = df.marend01 == 1
     df["separated"] = df.marend01 == 2
     df["widowed"] = df.marend01 == 3
     df["stillma"] = (df.fmarno == 1) & (df.fmarital == 1)
 
-    df = df.rename(columns={"wgt2013_2015": "finalwgt"})
     df["cycle"] = 9
     clean_resp(df)
     return df
@@ -637,33 +868,8 @@ def read_fem_resp_2017():
 
     returns: DataFrame
     """
-    # removed 'cmmarrhx', 'cmdivorcx', 'cmbirth',
-    usecols = [
-        "caseid",
-        "cmintvw",
-        "ager",
-        "evrmarry",
-        "parity",
-        "wgt2015_2017",
-        "mardat01",
-        "marend01",
-        "mardis01",
-        "rmarital",
-        "fmarital",
-        "fmarno",
-        "nchildhh",  # Number of respondent's children (18 or younger) living in household
-        "intent",  # Intentions for additional births
-        "addexp",  # Central number of additional births expected
-        "agebaby1",  # Age at first live birth
-        "strloper",  # Type of sterilization operation in effect
-        "tubs",  # R is surgically sterile at interview due to tubal sterilization
-        "hyst",  # R is surgically sterile at interview due to hysterectomy
-        "rwant",  # Want more children
-        "hieduc",  # Highest level of education
-    ]
 
-    df = read_pdt("2015-2017", "female", usecols)
-
+    df = _cycle("female", "2015-2017")
 
     # Fill in educational variables
     df["bdegree"] = (df["hieduc"] >= 12).where(df["hieduc"].notna())
@@ -671,7 +877,6 @@ def read_fem_resp_2017():
     df["hieduc"] = df["hieduc"].replace(
         range(5, 16), [1, 1, 1, 2, 4, 5, 7, 8, 9, 11, 10]
     )
-
 
     df["evrmarry"] = df.evrmarry == 1
     df["divorced"] = df.marend01 == 1
@@ -687,7 +892,6 @@ def read_fem_resp_2017():
     df["cmdivorcx"] = np.nan
     df.loc[df["divorced"], "cmdivorcx"] = (df.mardis01 - 1900) * 12 + 6
 
-    df = df.rename(columns={"wgt2015_2017": "finalwgt"})
     df["cycle"] = 10
 
     df["agemarry"] = (df.cmmarrhx - df.cmbirth) / 12.0
@@ -709,33 +913,8 @@ def read_fem_resp_2019():
 
     returns: DataFrame
     """
-    # removed 'cmmarrhx', 'cmdivorcx', 'cmbirth',
-    usecols = [
-        "caseid",
-        "cmintvw",
-        "ager",
-        "evrmarry",
-        "parity",  # Number of live births
-        "wgt2017_2019",
-        "mardat01",
-        "marend01",  # how first marriage ended
-        "mardis01",  # year of first marriage dissolution
-        "rmarital",  # informal marital status
-        "fmarital",  # formal marital status
-        "fmarno",  # number of formal marriages
-        "nchildhh",  # Number of respondent's children (18 or younger) living in household
-        "intent",  # Intentions for additional births
-        "addexp",  # Central number of additional births expected
-        "agebaby1",  # Age at first live birth
-        "strloper",  # Type of sterilization operation in effect
-        "tubs",  # R is surgically sterile at interview due to tubal sterilization
-        "hyst",  # R is surgically sterile at interview due to hysterectomy
-        "rwant",  # Want more children
-        "hieduc",  # Highest level of education
-    ]
 
-    df = read_pdt("2017-2019", "female", usecols)
-
+    df = _cycle("female", "2017-2019")
 
     # Fill in educational variables
     df["bdegree"] = (df["hieduc"] >= 12).where(df["hieduc"].notna())
@@ -758,7 +937,6 @@ def read_fem_resp_2019():
     df["cmdivorcx"] = np.nan
     df.loc[df["divorced"], "cmdivorcx"] = (df.mardis01 - 1900) * 12 + 6
 
-    df = df.rename(columns={"wgt2017_2019": "finalwgt"})
     df["cycle"] = 11
 
     df["agemarry"] = (df.cmmarrhx - df.cmbirth) / 12.0
@@ -779,40 +957,12 @@ def read_fem_resp_2023():
 
     returns: DataFrame
     """
-    # removed 'cmmarrhx', 'cmdivorcx', 'cmbirth',
-    usecols = [
-        "caseid",
-        "cmintvw",
-        "ager",
-        "evrmarry",
-        "parity",  # Number of live births
-        "wgt2022_2023",
-        "mardat01",
-        "marend01",  # how first marriage ended
-        "mardis01",  # year of first marriage dissolution
-        "rmarital",  # informal marital status
-        "fmarital",  # formal marital status
-        "fmarno",  # number of formal marriages
-        "nchildhh",  # Number of respondent's children (18 or younger) living in household
-        "intent",  # Intentions for additional births
-        "addexp",  # Central number of additional births expected
-        "strloper",  # Type of sterilization operation in effect
-        "tubs",  # R is surgically sterile at interview due to tubal sterilization
-        "hyst",  # R is surgically sterile at interview due to hysterectomy
-        "rwant",  # Want more children
-        "hieduc",  # Highest level of education
-        "ftfmode",  # Interview mode: 1=in-person, 2=online/web (cycle 12 only)
-        "agebaby1",  # Age at first live birth
-    ]
 
-    # float64 throughout, as pyreadstat read the SAS file
-    df = read_pdt("2022-2023", "female", usecols).astype(float)
-
+    df = _cycle("female", "2022-2023").astype(float)
 
     # Fill in educational variables (note change of codes)
     df["bdegree"] = (df["hieduc"] >= 8).where(df["hieduc"].notna())
     df["anycoll"] = df["hieduc"] >= 5
-
 
     df["evrmarry"] = df.evrmarry == 1
     df["divorced"] = df.marend01 == 1
@@ -828,7 +978,6 @@ def read_fem_resp_2023():
     df["cmdivorcx"] = np.nan
     df.loc[df["divorced"], "cmdivorcx"] = (df.mardis01 - 1900) * 12 + 6
 
-    df = df.rename(columns={"wgt2022_2023": "finalwgt"})
     df["cycle"] = 12
 
     df["agemarry"] = (df.cmmarrhx - df.cmbirth) / 12.0
@@ -849,31 +998,8 @@ def read_male_resp_2002():
 
     returns: DataFrame
     """
-    usecols = [
-        "caseid",
-        "mardat01",
-        "cmdivw",
-        "cmbirth",
-        "cmintvw",
-        "evrmarry",
-        "finalwgt",
-        "fmarital",
-        "timesmar",
-        "marrend4",
-        "rmarital",
-        "addexp",
-        "intent",
-        "evrchil",  # Ever had a biological child
-        "evrchiln",  # Number of biological children
-        "everoper",  # Ever had an operation to prevent pregnancy
-        "rwant",  # Want more children
-        "hieduc",  # Highest level of education
-    ]
 
-    df = read_pdt("2002", "male", usecols)
-
-    # a man not asked how many children he has has none; refused and don't know stay NaN
-    df["numbiokid"] = read_pdt("2002", "male", ["evrchiln"], inap={"evrchiln": 0})["evrchiln"]
+    df = _cycle("male", "2002")
 
     # Fill in educational variables
     df["bdegree"] = (df["hieduc"] >= 12).where(df["hieduc"].notna())
@@ -881,7 +1007,6 @@ def read_male_resp_2002():
     df["hieduc"] = df["hieduc"].replace(
         range(5, 16), [1, 1, 1, 2, 4, 5, 7, 8, 9, 11, 10]
     )
-
 
     # the way marriage ends are recorded is really confusing,
     # but it looks like marrend4 is the end of the first marriage.
@@ -905,32 +1030,8 @@ def read_male_resp_2010():
 
     returns: DataFrame
     """
-    usecols = [
-        "caseid",
-        "mardat01",
-        "cmdivw",
-        "cmbirth",
-        "cmintvw",
-        "evrmarry",
-        "wgtq1q16",
-        "marend01",
-        "rmarital",
-        "fmarital",
-        "fmarno",
-        "mar1diss",
-        "addexp",
-        "intent",
-        "evrchil",  # Ever had a biological child
-        "evrchiln",  # Number of biological children
-        "everoper",  # Ever had an operation to prevent pregnancy
-        "rwant",  # Want more children
-        "hieduc",  # Highest level of education
-    ]
 
-    df = read_pdt("2006-2010", "male", usecols)
-
-    # a man not asked how many children he has has none; refused and don't know stay NaN
-    df["numbiokid"] = read_pdt("2006-2010", "male", ["evrchiln"], inap={"evrchiln": 0})["evrchiln"]
+    df = _cycle("male", "2006-2010")
 
     # Fill in educational variables
     df["bdegree"] = (df["hieduc"] >= 12).where(df["hieduc"].notna())
@@ -947,7 +1048,6 @@ def read_male_resp_2010():
     df["widowed"] = df.marend01 == 3
     df["stillma"] = (df.fmarno == 1) & (df.fmarital == 1)
 
-    df = df.rename(columns={"wgtq1q16": "finalwgt"})
     df["cycle"] = 7
 
     clean_resp(df)
@@ -959,29 +1059,8 @@ def read_male_resp_2013():
 
     returns: DataFrame
     """
-    usecols = [
-        "caseid",
-        "mardat01",
-        "cmdivw",
-        "cmbirth",
-        "cmintvw",
-        "evrmarry",
-        "wgt2011_2013",
-        "marend01",
-        "rmarital",
-        "fmarital",
-        "fmarno",
-        "mar1diss",
-        "addexp",
-        "intent",
-        # "evrchil", # Ever had a biological child
-        "biokids",  # Number of biological children
-        "everoper",  # Ever had an operation to prevent pregnancy
-        "rwant",  # Want more children
-        "hieduc",  # Highest level of education
-    ]
 
-    df = read_pdt("2011-2013", "male", usecols)
+    df = _cycle("male", "2011-2013")
 
     df["cmmarrhx"] = df.mardat01
 
@@ -992,14 +1071,12 @@ def read_male_resp_2013():
         range(5, 16), [1, 1, 1, 2, 4, 5, 7, 8, 9, 11, 10]
     )
 
-
     df["evrmarry"] = df.evrmarry == 1
     df["divorced"] = df.marend01 == 1
     df["separated"] = df.marend01 == 2
     df["widowed"] = df.marend01 == 3
     df["stillma"] = (df.fmarno == 1) & (df.fmarital == 1)
 
-    df = df.rename(columns={"wgt2011_2013": "finalwgt"})
     df = df.rename(columns={"biokids": "numbiokid"})
     df["cycle"] = 8
 
@@ -1012,29 +1089,8 @@ def read_male_resp_2015():
 
     returns: DataFrame
     """
-    usecols = [
-        "caseid",
-        "mardat01",
-        "cmdivw",
-        "cmbirth",
-        "cmintvw",
-        "evrmarry",
-        "wgt2013_2015",
-        "marend01",
-        "rmarital",
-        "fmarital",
-        "fmarno",
-        "mar1diss",
-        "addexp",
-        "intent",
-        # "evbiokid", # Ever had a biological child
-        "biokids",  # Number of biological children
-        "everoper",  # Ever had an operation to prevent pregnancy
-        "rwant",  # Want more children
-        "hieduc",  # Highest level of education
-    ]
 
-    df = read_pdt("2013-2015", "male", usecols)
+    df = _cycle("male", "2013-2015")
 
     df["cmmarrhx"] = df.mardat01
 
@@ -1045,14 +1101,12 @@ def read_male_resp_2015():
         range(5, 16), [1, 1, 1, 2, 4, 5, 7, 8, 9, 11, 10]
     )
 
-
     df["evrmarry"] = df.evrmarry == 1
     df["divorced"] = df.marend01 == 1
     df["separated"] = df.marend01 == 2
     df["widowed"] = df.marend01 == 3
     df["stillma"] = (df.fmarno == 1) & (df.fmarital == 1)
 
-    df = df.rename(columns={"wgt2013_2015": "finalwgt"})
     df = df.rename(columns={"biokids": "numbiokid"})
     df["cycle"] = 9
     clean_resp(df)
@@ -1064,28 +1118,8 @@ def read_male_resp_2017():
 
     returns: DataFrame
     """
-    usecols = [
-        "caseid",
-        "mardat01",
-        "cmintvw",
-        "ager",
-        "evrmarry",
-        "wgt2015_2017",
-        "marend01",
-        "rmarital",
-        "fmarital",
-        "fmarno",
-        "mar1diss",
-        "addexp",
-        "intent",
-        # "evbiokid", # Ever had a biological child
-        "biokids",  # Number of biological children
-        "everoper",  # Ever had an operation to prevent pregnancy
-        "rwant",  # Want more children
-        "hieduc",  # Highest level of education
-    ]
 
-    df = read_pdt("2015-2017", "male", usecols)
+    df = _cycle("male", "2015-2017")
 
     # since cmbirth and cmmarrhx are no longer included, we reconstruct them.
     # `ager` is the integer age at interview, so the true age lies in
@@ -1109,14 +1143,12 @@ def read_male_resp_2017():
         range(5, 16), [1, 1, 1, 2, 4, 5, 7, 8, 9, 11, 10]
     )
 
-
     df["evrmarry"] = df.evrmarry == 1
     df["divorced"] = df.marend01 == 1
     df["separated"] = df.marend01 == 2
     df["widowed"] = df.marend01 == 3
     df["stillma"] = (df.fmarno == 1) & (df.fmarital == 1)
 
-    df = df.rename(columns={"wgt2015_2017": "finalwgt"})
     df = df.rename(columns={"biokids": "numbiokid"})
     df["cycle"] = 10
 
@@ -1147,28 +1179,8 @@ def read_male_resp_2019():
 
     returns: DataFrame
     """
-    usecols = [
-        "caseid",
-        "mardat01",
-        "cmintvw",
-        "ager",
-        "evrmarry",
-        "wgt2017_2019",
-        "marend01",
-        "rmarital",
-        "fmarital",
-        "fmarno",
-        "mar1diss",
-        "addexp",
-        "intent",
-        # "evbiokid", # Ever had a biological child
-        "biokids",  # Number of biological children
-        "everoper",  # Ever had an operation to prevent pregnancy
-        "rwant",  # Want more children
-        "hieduc",  # Highest level of education
-    ]
 
-    df = read_pdt("2017-2019", "male", usecols)
+    df = _cycle("male", "2017-2019")
 
     # since cmbirth and cmmarrhx are no longer included, we reconstruct them.
     # `ager` is the integer age at interview, so the true age lies in
@@ -1199,7 +1211,6 @@ def read_male_resp_2019():
     df["widowed"] = df.marend01 == 3
     df["stillma"] = (df.fmarno == 1) & (df.fmarital == 1)
 
-    df = df.rename(columns={"wgt2017_2019": "finalwgt"})
     df = df.rename(columns={"biokids": "numbiokid"})
     df["cycle"] = 11
 
@@ -1230,36 +1241,12 @@ def read_male_resp_2023():
 
     returns: DataFrame
     """
-    usecols = [
-        "caseid",  # Case ID
-        "mardat01",  # Date of first marriage
-        "cmintvw",  # Date of interview
-        "ager",  # Age of respondent at interview
-        "evrmarry",  # Ever married
-        "wgt2022_2023",  # Final weight
-        "marend01",  # How first marriage ended
-        "rmarital",  # Informal marital status
-        "fmarital",  # Formal marital status
-        "fmarno",  # Number of formal marriages
-        "mar1diss",  # Year of first marriage dissolution
-        "addexp",  # Central number of additional births expected
-        "intent",  # Intentions for additional births
-        "evbiokid",  # Ever had a biological child
-        "numbiokid",  # Number of biological children
-        "everoper",  # Ever had an operation to prevent pregnancy
-        "rwant",  # Want more children
-        "hieduc",  # Highest level of education
-        "ftfmode",  # Interview mode: 1=in-person, 2=online/web (cycle 12 only)
-    ]
 
-    # float64 throughout, as pyreadstat read the SAS file
-    df = read_pdt("2022-2023", "male", usecols, inap={"numbiokid": 0}).astype(float)
-
+    df = _cycle("male", "2022-2023").astype(float)
 
     # Fill in educational variables (note change of codes)
     df["bdegree"] = (df["hieduc"] >= 8).where(df["hieduc"].notna())
     df["anycoll"] = df["hieduc"] >= 5
-
 
     # since cmbirth and cmmarrhx are no longer included, we reconstruct them.
     # `ager` is the integer age at interview, so the true age lies in
@@ -1282,7 +1269,6 @@ def read_male_resp_2023():
     df["widowed"] = df.marend01 == 3
     df["stillma"] = (df.fmarno == 1) & (df.fmarital == 1)
 
-    df = df.rename(columns={"wgt2022_2023": "finalwgt"})
     df["cycle"] = 12
 
     # Instead of calling clean_resp, we have to customize
