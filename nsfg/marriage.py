@@ -60,11 +60,13 @@ FEMALE = {
     "finalwgt": "design_weight",
     "stratum": "design_strata",
     "psu": "design_psu",
-    # 1982 FMAR1MO, 1995-2013-2015 MARDAT01, not CMMARRHX (pdt-nsfg #7);
-    # 1988 and 2015-2017 on are derived in read_female
+    # 1982 FMAR1MO, 1988 pdt-nsfg's FIRST_MARRIAGE_CM_H, 1995-2013-2015
+    # MARDAT01, not CMMARRHX (pdt-nsfg #7); 2015-2017 on derived in read_female
     "cmmarrhx": "first_marriage_date",
     "mardat01": "MARDAT01",
-    "marend01": "MAREND01",
+    # pdt-nsfg's derived variables, every release: 1982 and 1988 recoded
+    "evrmarry": "EVRMARRY_H",
+    "marend01": "MAREND01_H",  # 1 divorced or annulled, 2 separated, 3 widowed
     "mardis01": "MARDIS01",
     "mar1diss": "MAR1DISS",
     "cmdivorcx": "CMDIVORCX",
@@ -91,8 +93,6 @@ FEMALE = {
     "educat": "EDUCAT",
     "ftfmode": "FTFMODE",
     "mar2p": "MAR2P",
-    "firstcm": "F19M1MO",
-    "currentcm": "F15MO",
 }
 
 # Where an earlier release asks the same thing under a variable of its own,
@@ -100,12 +100,11 @@ FEMALE = {
 # The codes are made the same as later releases' in read_female. These are
 # survey facts pdt-nsfg should supply as concepts (pdt-nsfg #4).
 FEMALE_BY_RELEASE = {
-    # how the first marriage ended
-    "marend01": {"1982": "F18_1", "1988": "F23M1"},
-    # date of divorce from the first husband
-    "cmdivorcx": {"1982": "F21_1CM", "1988": "F26M1MO", "1995": "DIVDATH1"},
+    # date of divorce from the first husband; 1982 and 1988 with pdt-nsfg's
+    # month-unknown dates decoded
+    "cmdivorcx": {"1982": "F21_1CM_H", "1988": "F26M1MO_H", "1995": "DIVDATH1"},
     # date the first husband and R stopped living together
-    "cmstphsbx": {"1982": "F22_1CM", "1988": "F27M1MO", "1995": "WNSTPH1"},
+    "cmstphsbx": {"1982": "F22_1CM_H", "1988": "F27M1MO_H", "1995": "WNSTPH1"},
     # 1982's marital status
     "rmarital": {"1982": "MARITAL"},
 }
@@ -200,6 +199,7 @@ def load_nsfg(table):
         list(dict.fromkeys(names)),
         table=table,
         version=PDT_NSFG_VERSION,
+        releases=list(RELEASE_CYCLE),  # a new cycle is added on purpose
         design=True,
         missing_by={name: {"inap": 0} for name in zeros},
     ).data
@@ -228,17 +228,6 @@ def _select(frame, base, by_release):
             rows = frame["release"] == release
             df.loc[rows, ours] = frame.loc[rows, theirs]
     return df
-
-
-def _decode_month_unknown(df, rows, offset, columns):
-    """Century months whose month is unknown, coded as offset + century month.
-
-    1982 adds 9000 and 1988 adds 90000. This keeps the month NCHS coded and
-    drops the flag. pdt-nsfg doesn't decode these yet (pdt-nsfg #6).
-    """
-    for col in columns:
-        hit = rows & (df[col] > offset)
-        df.loc[hit, col] -= offset
 
 
 def _known(values, source):
@@ -327,27 +316,6 @@ def read_female():
     release = frame["release"]
     df = _select(frame, FEMALE, FEMALE_BY_RELEASE)
 
-    dates = [
-        "cmintvw",
-        "cmbirth",
-        "cmmarrhx",
-        "cmdivorcx",
-        "cmstphsbx",
-        "firstcm",
-        "currentcm",
-    ]
-    _decode_month_unknown(df, release == "1982", 9000, dates)
-    _decode_month_unknown(df, release == "1988", 90000, dates)
-
-    # 1988 has the date of the first marriage only for a marriage that ended;
-    # for a woman still in it, the date is her current marriage's
-    in_1988 = release == "1988"
-    df.loc[in_1988, "cmmarrhx"] = df.firstcm.fillna(df.currentcm)[in_1988]
-
-    # MAREND01's codes: 1 divorced or annulled, 2 separated, 3 widowed
-    df.loc[release == "1982", "marend01"] = df.marend01.replace({4: 1, 5: 2})
-    df.loc[in_1988, "marend01"] = df.marend01.replace({1: 3, 2: 1, 3: 2})
-
     # FMARITAL's codes from 2002: 1982-1995 have one more category, and their
     # codes 2 and 3 both become 2
     early = release.isin(["1982", "1988", "1995"])
@@ -366,7 +334,7 @@ def read_female():
     # a divorce before the marriage is a bad date
     df.loc[df.cmdivorcx < df.cmmarrhx, "cmdivorcx"] = np.nan
 
-    df["evrmarry"] = df.fmarno > 0
+    df["evrmarry"] = df.evrmarry == 1  # EVRMARRY_H is never missing
     _marriage_ends(df)
 
     rec = release.isin(RECONSTRUCTED)

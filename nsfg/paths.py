@@ -14,7 +14,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # which downloads and caches the files it needs and checks them against the
 # release's manifest. Pinned, so the extracts read the same data later.
 PDT_NSFG_REPO = "AllenDowney/pdt-nsfg"
-PDT_NSFG_VERSION = "data-2026-11-30.2"
+PDT_NSFG_VERSION = "data-2026-12-01.1"
 
 DATA_RAW = REPO_ROOT / "data" / "raw"
 DATA_INTERIM = REPO_ROOT / "data" / "interim"
