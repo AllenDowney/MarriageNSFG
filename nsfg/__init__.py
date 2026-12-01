@@ -1,4 +1,4 @@
-"""Harmonized NSFG data across survey cycles 3 (1982) through 12 (2022-2023)."""
+"""Harmonized NSFG data across survey cycles 3 (1982) through 13 (2024-2025)."""
 
 from nsfg.paths import (
     REPO_ROOT,

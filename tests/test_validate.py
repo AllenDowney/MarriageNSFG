@@ -48,8 +48,8 @@ class TestCounts:
             check_counts(df, 1982, FEM_COUNTS)
 
     def test_every_cycle_has_a_cycle_number(self):
-        assert sorted(c for c, _, _ in FEM_COUNTS.values()) == list(range(3, 13))
-        assert sorted(c for c, _, _ in MALE_COUNTS.values()) == list(range(6, 13))
+        assert sorted(c for c, _, _ in FEM_COUNTS.values()) == list(range(3, 14))
+        assert sorted(c for c, _, _ in MALE_COUNTS.values()) == list(range(6, 14))
 
 
 class TestReconstructedAge:

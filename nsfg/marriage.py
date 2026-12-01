@@ -37,13 +37,14 @@ RELEASE_CYCLE = {
     "2015-2017": 10,
     "2017-2019": 11,
     "2022-2023": 12,
+    "2024-2025": 13,
 }
 
 # The same, by the end year of the field period, as the validators name cycles
 CYCLES = {int(release[-4:]): cycle for release, cycle in RELEASE_CYCLE.items()}
 
 # From 2015-2017 NCHS publishes the year of a birth or marriage, not its month
-RECONSTRUCTED = ["2015-2017", "2017-2019", "2022-2023"]
+RECONSTRUCTED = ["2015-2017", "2017-2019", "2022-2023", "2024-2025"]
 
 # What MarriageNSFG reads from pdt-nsfg: {our column: pdt-nsfg's name}. Each
 # pdt-nsfg name is one variable across releases, or one of its concepts
@@ -152,6 +153,7 @@ MALE_BY_RELEASE = {
         "2015-2017": "BIOKIDS",
         "2017-2019": "BIOKIDS",
         "2022-2023": "NUMBIOKID:inap=0",
+        "2024-2025": "NUMBIOKID:inap=0",
     },
 }
 
@@ -240,7 +242,7 @@ def _education(df, release):
     on the 2002-2019 codes, newest first. NCHS's codes changed twice."""
     by_years = release.isin(["1982", "1988"])
     in_1995 = release == "1995"
-    newest = release == "2022-2023"
+    newest = release.isin(["2022-2023", "2024-2025"])
     middle = ~(by_years | in_1995 | newest)
 
     none = pd.Series(np.nan, index=df.index)

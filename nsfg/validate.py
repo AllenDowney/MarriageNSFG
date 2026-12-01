@@ -38,6 +38,7 @@ FEM_COUNTS = {
     2017: (10, 5554, 2582),
     2019: (11, 6141, 2722),
     2023: (12, 5586, 2562),
+    2025: (13, 5782, 2493),  # EVRMARRY_H; FMARNO > 0 agrees
 }
 
 MALE_COUNTS = {
@@ -48,6 +49,7 @@ MALE_COUNTS = {
     2017: (10, 4540, 1770),
     2019: (11, 5206, 1961),
     2023: (12, 4371, 1624),
+    2025: (13, 4624, 1609),
 }
 
 # cycles from 10 on reconstruct cmbirth from the integer age at interview
@@ -130,7 +132,8 @@ def check_cross_cycle(
         columns = [
             c
             for c in df.columns
-            if df[c].dtype.kind in "bif" and c not in (cycle_col, weight_col, "caseid")
+            if df[c].dtype.kind in "bif"
+            and c not in (cycle_col, weight_col, "caseid", "stratum", "psu")  # labels, not quantities
         ]
 
     cycles = sorted(df[cycle_col].dropna().unique())
