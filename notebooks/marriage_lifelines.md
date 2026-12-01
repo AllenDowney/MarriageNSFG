@@ -23,10 +23,6 @@ import pandas as pd
 
 from nsfg.paths import raw, interim, FIGURES
 import numpy as np
-
-# resampling draws from numpy's global generator; seeded so a re-run
-# reproduces the same estimates and figures
-np.random.seed(17)
 import matplotlib.pyplot as plt
 import seaborn as sns
 
@@ -34,7 +30,6 @@ from lifelines import KaplanMeierFitter
 
 from nsfg.utils import decorate
 from nsfg.utils import value_counts
-from nsfg.utils import resample_by_cycle
 from nsfg.utils import round_into_bins
 from nsfg.utils import remove_spines
 
@@ -50,7 +45,21 @@ plt.rcParams["figure.figsize"] = [5, 3.7]
 ```
 
 ```{code-cell} ipython3
-from nsfg.utils import set_palette, resample_by_cycle
+from nsfg.utils import set_palette
+from nsfg.design import Design
+
+# ages at which the curves are estimated, monthly
+GRID = np.arange(13, 55, 1 / 12)
+
+
+def add_durations(df):
+    """observed: ever married; duration: age at first marriage, or age at
+    interview if not married. NaN for the married with no marriage date,
+    who are left out, as drop_missing did."""
+    df = df.copy()
+    df["observed"] = df["evrmarry"]
+    df["duration"] = np.where(df["evrmarry"], df["agemarry"], df["ager"])
+    return df
 ```
 
 ## Age at first marriage, female respondents
@@ -74,7 +83,7 @@ for name, group in resp.groupby("birth_index"):
 ```
 
 ```{code-cell} ipython3
-sample = resample_by_cycle(resp)
+sample = resp.copy()
 ```
 
 ```{code-cell} ipython3
@@ -131,19 +140,15 @@ decorate()
 ```
 
 ```{code-cell} ipython3
-from nsfg.utils import make_kmf_map
-```
+def make_estimates(resp):
+    """Weighted Kaplan-Meier percent married by age, per cohort, with an 84%
+    design-based interval; curves stop where fewer than 10 remain at risk."""
+    est = Design(add_durations(resp)).km("duration", "observed", GRID, by="birth_index")
+    return est[["fraction", "low", "high"]] * 100
 
-```{code-cell} ipython3
-evrmarry = sample["evrmarry"]
-sample["observed"] = evrmarry
-sample.loc[evrmarry, "duration"] = sample["agemarry"]
-sample.loc[~evrmarry, "duration"] = sample["ager"]
-```
 
-```{code-cell} ipython3
-grouped = sample.groupby("birth_index")
-nsfg_map = make_kmf_map(grouped)
+estimates = make_estimates(resp)
+nsfg_map = {cohort: estimates.loc[cohort, "fraction"] for cohort in estimates.index.levels[0]}
 ```
 
 ```{code-cell} ipython3
@@ -191,46 +196,25 @@ plt.tight_layout()
 ```
 
 ```{code-cell} ipython3
-def make_kmf_series(resp, iters=21):
-    kmf_series = {}
-
-    for i in range(iters):
-        sample = resample_by_cycle(resp)
-        sample = drop_missing(sample)
-        evrmarry = sample["evrmarry"]
-        sample["observed"] = evrmarry
-        sample.loc[evrmarry, "duration"] = sample["agemarry"]
-        sample.loc[~evrmarry, "duration"] = sample["ager"]
-        grouped = sample.groupby("birth_index")
-        kmf_map = make_kmf_map(grouped)
-        for cohort in kmf_map:
-            kmf_series.setdefault(cohort, []).append(kmf_map[cohort])
-
-    return kmf_series
+# make_kmf_series drew 21 resamples and plotted each curve; make_estimates
+# carries the uncertainty as an interval instead (Task 16)
 ```
 
 ```{code-cell} ipython3
 from nsfg.utils import adjust_legend
 
 
-def plot_kmf_series(kmf_series, cohorts, subtitle):
+def plot_estimates(estimates, cohorts, subtitle):
     # always make 7 colors, but only use the last n of them
     palette = sns.color_palette("nipy_spectral", 7)
     palette.reverse()
     n = len(cohorts)
     palette = palette[-n:]
 
-    options = dict(alpha=0.1)
-
     for i, cohort in enumerate(cohorts):
-        label = f"{cohort+1900}s"
-        series_list = kmf_series[cohort]
-        coords = []
-        for series in series_list:
-            coords.append((series.index[-1], series.iloc[-1]))
-            series.plot(label=label, color=palette[i], **options)
-            # only label the first line
-            label = ""
+        est = estimates.loc[cohort]
+        plt.fill_between(est.index, est["low"], est["high"], color=palette[i], alpha=0.2, lw=0)
+        plt.plot(est.index, est["fraction"], color=palette[i], label=f"{cohort+1900}s")
 
     decorate_plot(subtitle, loc="lower right")
     adjust_legend(alpha=1, lw=2)
@@ -239,12 +223,8 @@ def plot_kmf_series(kmf_series, cohorts, subtitle):
 ```
 
 ```{code-cell} ipython3
-kmf_series = make_kmf_series(resp)
-```
-
-```{code-cell} ipython3
-plot_kmf_series(
-    kmf_series, cohorts, subtitle="Females by decade of birth, NSFG 1982-2023"
+plot_estimates(
+    estimates, cohorts, subtitle="Females by decade of birth, NSFG 1982-2023"
 )
 plt.savefig(FIGURES / "marriage_female23.png", dpi=300)
 ```
@@ -270,7 +250,7 @@ for name, group in resp2.groupby("birth_index"):
 ```
 
 ```{code-cell} ipython3
-sample = resample_by_cycle(resp2)
+sample = resp2.copy()
 ```
 
 ```{code-cell} ipython3
@@ -297,15 +277,8 @@ decorate()
 ```
 
 ```{code-cell} ipython3
-evrmarry = sample["evrmarry"]
-sample["observed"] = evrmarry
-sample.loc[evrmarry, "duration"] = sample["agemarry"]
-sample.loc[~evrmarry, "duration"] = sample["ager"]
-```
-
-```{code-cell} ipython3
-grouped = sample.groupby("birth_index")
-nsfg_map = make_kmf_map(grouped)
+estimates = make_estimates(resp2)
+nsfg_map = {cohort: estimates.loc[cohort, "fraction"] for cohort in estimates.index.levels[0]}
 ```
 
 ```{code-cell} ipython3
@@ -324,12 +297,8 @@ plt.tight_layout()
 ```
 
 ```{code-cell} ipython3
-kmf_series = make_kmf_series(resp2)
-```
-
-```{code-cell} ipython3
-plot_kmf_series(
-    kmf_series, cohorts, subtitle="Males by decade of birth, NSFG 1982-2023"
+plot_estimates(
+    estimates, cohorts, subtitle="Males by decade of birth, NSFG 1982-2023"
 )
 plt.savefig(FIGURES / "marriage_male23.png", dpi=300)
 ```
