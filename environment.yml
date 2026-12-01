@@ -29,6 +29,7 @@ dependencies:
   - openpyxl     # pandas.read_excel, in fertility
 
   - jupyterlab
+  - nodejs=22    # Jupyter Book (jb/) needs Node; 22 is an LTS release
   - pip
 
   - pip:
