@@ -9,9 +9,7 @@ Nothing is in progress. The NSFG is read through pdt-nsfg's data release `data-2
 Open:
 
 - Task 22: Read the NSFG through pdt-nsfg — done but for one workaround. `load_nsfg` masks the zeros that pdt-nsfg #8 (`missing_by` on a concept leaking onto its member variables) puts in men's plain TIMESMAR and EVRCHILN. When #8 is fixed: bump the pin, delete the masking, and check the frame hashes.
-
 - Task 23: A Bayesian model of first-marriage rates by cohort — proposed, not started. An RW2 over age for each cohort's log hazard, after OvertonParadox's, with the coarse dates in the likelihood. Design in `planning/bayesian_hazard.md`, revised after one external review.
-- Task 24: Does the uniform imputation of coarse marriage dates bias the published curves? — measured: little beyond age 19, up to about 1 point (3 standard errors) just before 18, where the real rate steps up. The triangular draw helps by 10–35%; switching the published estimates is pending.
 
 Done:
 
@@ -36,6 +34,7 @@ Done:
 - Task 19: Pre-purge backup verified and deleted (2026-11-10).
 - Task 20: The "NSFG may not be redistributed" claim corrected.
 - Task 21: Harmonized extracts published as release `data-2026-11-10`.
+- Task 24: Uniform imputation of coarse marriage dates (2026-12-02): small bias, mostly just before 18; the published estimates now use a triangular draw.
 
 How the repo fits together, its traps and the notebook workflow are in `CLAUDE.md`. The overview, trap list and editing notes that used to be here described the repo before Task 1 (per-cycle readers, HDFs, the vendored Think Stats modules) and are in git history.
 
@@ -1122,9 +1121,9 @@ In the planning doc's six stages:
 
 ## Task 24: Does the uniform imputation of coarse marriage dates bias the published curves?
 
-**Status:** Measured (2026-12-02): the bias is small. Whether to switch the published estimates to the triangular draw is Allen's call.
+**Status:** Done (2026-12-02). The bias is small; Allen chose to switch the published estimates to the triangular draw.
 
-From cycle 10 the public files give the year of first marriage, the integer age at interview and the interview month. `add_bounds` turns these into an interval two years wide for age at marriage (the marriage year minus a one-year window of possible birth dates), and `impute_times` drew uniformly across it. But the difference of a date uniform within a year and a birth date uniform within a one-year window is triangular over that interval, so the uniform draw puts too much weight near the ends.
+From cycle 10 the public files give the year of first marriage, the integer age at interview and the interview month. `add_bounds` turns these into an interval two years wide for age at marriage (the marriage year minus a one-year window of possible birth dates), and `impute_times` drew uniformly across it, until this task. But the difference of a date uniform within a year and a birth date uniform within a one-year window is triangular over that interval, so the uniform draw puts too much weight near the ends.
 
 ### The experiment
 
@@ -1151,4 +1150,6 @@ Implications for Task 23: the step in first-marriage rates at 18, presumably the
 - [x] A coarsening function that reproduces what cycles 10–13 publish, tested by hand (`coarsen`, `tests/test_intervals.py`)
 - [x] Coarsened against real curves for cycles 3–9, women and men
 - [x] The triangular draw, and the joint draw with cohorts redrawn
-- [ ] Decide whether the published estimates switch to the triangular draw (a small change; its own commit, with the figures re-rendered)
+- [x] Switch the published estimates to the triangular draw: `design_curves` defaults to `impute="triangular"`, which applies only to the rows `add_bounds` marks `triangular` (coarse marriage ages), so first births are unchanged
+
+The switch moved the published curves by 0.03 points on average and at most 0.64 (women born in the 1990s, at 34.25). At the ages the blog post quotes: women born in the 1990s, 62.5% (58.4–66.6) married by 35 becomes 61.9% (58.1–65.7); men born in the 1990s, 57.3% (52.8–61.8) by 34 becomes 57.6% (53.0–62.3); women born in the 2000s, 7.5% by 22 becomes 7.4%; men born in the 2000s, 6.1% by 23 becomes 6.2%; women born in the 1980s at 22, 17.52% becomes 17.49%. The figures in `figures/` are re-rendered; `jb/figs/` keeps the post's frozen copies.

@@ -224,6 +224,7 @@ class TestTriangularAndJoint:
     def test_triangular_puts_less_weight_near_the_ends(self):
         b = add_bounds(frame(12, 40, mardat01=2000, married=True, n=20000))
         t = impute_times(b, np.random.default_rng(0), method="triangular")
+        assert b.triangular.all()
         x = (t - b.t_lo) / (b.t_hi - b.t_lo)
         # a uniform puts 25% in each outer quarter; the triangle 12.5%
         assert abs((x < 0.25).mean() - 0.125) < 0.01

@@ -17,10 +17,11 @@ exactly observed time is wrong in two ways:
 
 This module computes what is actually known -- an interval for each respondent
 (`add_bounds` for first marriage, `add_birth_bounds` for first birth) -- and
-estimates curves that respect it. `impute_times` draws a time uniformly within
-each interval; repeated, that is multiple imputation, and the discretization
-uncertainty ends up in the spread across draws instead of being hidden by a
-midpoint. `design_curves` combines the draws with design-based standard errors
+estimates curves that respect it. `impute_times` draws a time within each
+interval (a coarse marriage age from the triangular distribution its two
+year-wide dates imply, anything else uniformly); repeated, that is multiple
+imputation, and the discretization uncertainty ends up in the spread across
+draws instead of being hidden by a midpoint. `design_curves` combines the draws with design-based standard errors
 by Rubin's rules, and stops each curve where its standard error becomes
 anomalous (`_stable_slice`). `bootstrap_curve` is the earlier estimator, kept
 for comparison.
@@ -89,6 +90,8 @@ def add_bounds(df, cycle_col="cycle"):
     out["t_hi"] = np.where(married, marry_hi, age_hi)
     out["observed"] = married
     out["coarse"] = coarse
+    # a coarse marriage age is a difference of two year-wide dates (impute_times)
+    out["triangular"] = coarse & married
 
     # a marriage cannot precede birth, and cannot follow the interview
     out["t_lo"] = out.t_lo.clip(lower=0)
@@ -127,10 +130,11 @@ def impute_times(df, rng, method="uniform"):
     concealing it.
 
     method: "uniform" draws uniformly across every interval. "triangular"
-        draws a coarse marriage age (`coarse` and `observed`, from add_bounds)
-        as the sum of two uniforms, the marriage date within its year minus
-        the birth date within its one-year window, which is triangular over
-        the two-year interval (Task 24); other rows are uniform.
+        draws the rows add_bounds marks `triangular`, the coarse marriage
+        ages, as the sum of two uniforms: the marriage date within its year
+        minus the birth date within its one-year window, which is triangular
+        over the two-year interval (Task 24). Other rows, and frames without
+        the column (add_birth_bounds), are uniform.
     returns: Series of times
     """
     lo = df.t_lo.to_numpy(dtype=float)
@@ -138,8 +142,9 @@ def impute_times(df, rng, method="uniform"):
     width = np.where(np.isfinite(hi - lo), hi - lo, 0.0)
     u = rng.random(len(df))
     if method == "triangular":
-        two = df["coarse"].to_numpy(bool) & df["observed"].to_numpy(bool)
-        u = np.where(two, (u + rng.random(len(df))) / 2, u)
+        if "triangular" in df:
+            two = df["triangular"].to_numpy(bool)
+            u = np.where(two, (u + rng.random(len(df))) / 2, u)
     elif method != "uniform":
         raise ValueError(f"unknown method {method!r}")
     return pd.Series(lo + u * width, index=df.index)
@@ -320,7 +325,7 @@ def design_curves(
     grid=None,
     rng=None,
     by="birth_index",
-    impute="uniform",
+    impute="triangular",
 ):
     """Fraction married by age for every group, with a design-based interval
     that also carries the uncertainty in the coarse dates.
@@ -335,9 +340,9 @@ def design_curves(
 
     df: the whole sample, after add_bounds, with `stratum` and `psu`; pass
         every respondent, so the design counts every PSU
-    impute: "uniform" or "triangular" (`impute_times`), or "joint"
-        (`impute_joint`), which also redraws a coarse respondent's cohort,
-        so `by` must be "birth_index"
+    impute: "triangular" (the default since Task 24) or "uniform"
+        (`impute_times`), or "joint" (`impute_joint`), which also redraws a
+        coarse respondent's cohort, so `by` must be "birth_index"
     returns: {group: DataFrame indexed by age with fraction, sd, low, high},
         in percent; `sd` is the total standard error, which `_stable_slice`
         uses to cut the tail as it used the bootstrap spread
