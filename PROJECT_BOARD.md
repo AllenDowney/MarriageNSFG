@@ -10,6 +10,8 @@ Open:
 
 - Task 22: Read the NSFG through pdt-nsfg — done but for one workaround. `load_nsfg` masks the zeros that pdt-nsfg #8 (`missing_by` on a concept leaking onto its member variables) puts in men's plain TIMESMAR and EVRCHILN. When #8 is fixed: bump the pin, delete the masking, and check the frame hashes.
 
+- Task 23: A Bayesian model of first-marriage rates by cohort — proposed, not started. An RW2 over age for each cohort's log hazard, after OvertonParadox's, with the coarse dates in the likelihood. Design in `planning/bayesian_hazard.md`, written for external review.
+
 Done:
 
 - Task 1: Reorganize the repo (`b6ab4cf`); data verified identical before and after.
@@ -1094,3 +1096,23 @@ Found on the way, filed as pdt-nsfg #8: `missing_by` on a concept also applies t
 
 Waiting on: pdt-nsfg #8.
 
+---
+
+## Task 23: A Bayesian model of first-marriage rates by cohort
+
+**Status:** Proposed (2026-12-02), not started. Design in `planning/bayesian_hazard.md`, written so it can be sent for external review; nothing should be built before that review comes back.
+
+A possible extension of the marriage analysis. Each cohort's age-specific rate of first marriage is a piecewise-constant hazard whose log is a second-order random walk over age, one walk per cohort, using the RW2 from OvertonParadox (`overton/apc.py`, `rw2` with `form="trend"`, the reparameterization in its `jb/rw2_reparameterization.md`). The coarse dates from cycle 10 enter the likelihood as intervals instead of being imputed. The same model would apply to first births.
+
+What it would add over the current estimates: smooth age-specific rates, the interval censoring handled by the model's own hazard, and, from a variant where cohorts share the shape of the hazard, a forecast for the youngest cohorts. The open problem is the survey weights and clustering; the planning doc compares four options and proposes judging them against the current design-based intervals.
+
+### Scope
+
+- [ ] External review of `planning/bayesian_hazard.md`
+- [ ] Add PyMC and nutpie to `environment.yml`; copy the RW2 and its same-model check into `nsfg/hazard.py`
+- [ ] Prior predictive simulation; settle the age grid and the prior on the RW2 scale
+- [ ] Fake-data check: recover known hazards from data with the NSFG's structure and coarsening
+- [ ] Fit women with independent walks; compare with `design_curves` over the observed ages
+- [ ] Weights: effective-sample-size scaling, then the sandwich-adjusted pseudo-posterior
+- [ ] Shared-shape variant, and whether its forecast for the youngest cohorts is defensible
+- [ ] Men; first births

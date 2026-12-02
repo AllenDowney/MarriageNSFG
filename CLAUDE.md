@@ -58,7 +58,7 @@ Never edit the `.ipynb` directly. Commit the `.md` and `.ipynb` together or they
 
 For every `.md` file in this repo — the board, the planning docs, the README, and anything under `jb/`:
 
-No bold for emphasis. Italics where a word genuinely needs marking, and otherwise let the sentence carry it. Bold used as a lead-in to bullets or paragraphs counts as emphasis too — it reads as shouting, and once it is everywhere it emphasises nothing.
+No bold for emphasis inside a sentence. Italics where a word genuinely needs marking, and otherwise let the sentence carry it. Bold words scattered through running text read as shouting, and once they are everywhere they emphasise nothing. A bold lead-in that labels a bullet or paragraph (`**Status:**`, `**Weights.**`) is fine.
 
 ## Environment
 
