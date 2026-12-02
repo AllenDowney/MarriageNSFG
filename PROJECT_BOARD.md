@@ -10,7 +10,8 @@ Open:
 
 - Task 22: Read the NSFG through pdt-nsfg — done but for one workaround. `load_nsfg` masks the zeros that pdt-nsfg #8 (`missing_by` on a concept leaking onto its member variables) puts in men's plain TIMESMAR and EVRCHILN. When #8 is fixed: bump the pin, delete the masking, and check the frame hashes.
 
-- Task 23: A Bayesian model of first-marriage rates by cohort — proposed, not started. An RW2 over age for each cohort's log hazard, after OvertonParadox's, with the coarse dates in the likelihood. Design in `planning/bayesian_hazard.md`, written for external review.
+- Task 23: A Bayesian model of first-marriage rates by cohort — proposed, not started. An RW2 over age for each cohort's log hazard, after OvertonParadox's, with the coarse dates in the likelihood. Design in `planning/bayesian_hazard.md`, revised after one external review.
+- Task 24: Does the uniform imputation of coarse marriage dates bias the published curves? — not started. The coarsening implies a triangular distribution over the two-year interval; test by coarsening cycles 3–9.
 
 Done:
 
@@ -1100,19 +1101,36 @@ Waiting on: pdt-nsfg #8.
 
 ## Task 23: A Bayesian model of first-marriage rates by cohort
 
-**Status:** Proposed (2026-12-02), not started. Design in `planning/bayesian_hazard.md`, written so it can be sent for external review; nothing should be built before that review comes back.
+**Status:** Proposed (2026-12-02), not started. Design in `planning/bayesian_hazard.md`, written for external review and revised the same day after one review (the doc lists the changes).
 
-A possible extension of the marriage analysis. Each cohort's age-specific rate of first marriage is a piecewise-constant hazard whose log is a second-order random walk over age, one walk per cohort, using the RW2 from OvertonParadox (`overton/apc.py`, `rw2` with `form="trend"`, the reparameterization in its `jb/rw2_reparameterization.md`). The coarse dates from cycle 10 enter the likelihood as intervals instead of being imputed. The same model would apply to first births.
+A possible extension of the marriage analysis. Each cohort's age-specific rate of first marriage is a piecewise-constant hazard whose log is a second-order random walk over age, one walk per cohort, using the RW2 from OvertonParadox (`overton/apc.py`, `rw2` with `form="trend"`, the reparameterization in its `jb/rw2_reparameterization.md`). The coarse dates from cycle 10 enter the likelihood through the coarsening mechanism, an integral over the unknown birth date, instead of being imputed.
 
-What it would add over the current estimates: smooth age-specific rates, the interval censoring handled by the model's own hazard, and, from a variant where cohorts share the shape of the hazard, a forecast for the youngest cohorts. The open problem is the survey weights and clustering; the planning doc compares four options and proposes judging them against the current design-based intervals.
+The review's main points, now in the plan: a sandwich adjustment would remove prior uncertainty where the data are thin, so design-adjusted uncertainty is its own stage; the estimand (a cohort as reconstructed from those alive and in US households at interview) needs stating; the coarse-date likelihood should be tested by coarsening the cycles with exact dates (Task 24); forecasts need hindcasts. Estimating past rates and forecasting are kept apart, so the first can be published without the second.
 
 ### Scope
 
-- [ ] External review of `planning/bayesian_hazard.md`
-- [ ] Add PyMC and nutpie to `environment.yml`; copy the RW2 and its same-model check into `nsfg/hazard.py`
-- [ ] Prior predictive simulation; settle the age grid and the prior on the RW2 scale
-- [ ] Fake-data check: recover known hazards from data with the NSFG's structure and coarsening
-- [ ] Fit women with independent walks; compare with `design_curves` over the observed ages
-- [ ] Weights: effective-sample-size scaling, then the sandwich-adjusted pseudo-posterior
-- [ ] Shared-shape variant, and whether its forecast for the youngest cohorts is defensible
-- [ ] Men; first births
+In the planning doc's six stages:
+
+- [ ] 1. The likelihood: piecewise exponential, coarse-date terms, numerical stability; the coarsening experiment (shared with Task 24)
+- [ ] 2. Independent cohort models: PyMC and nutpie in `environment.yml`, the RW2 copied into `nsfg/hazard.py` with its checks, prior predictive checks, shared smoothing scale by sex, normalized and effective-sample-size weights
+- [ ] 3. Descriptive validation: KM comparison as a diagnostic, cycle discrepancies, support thresholds, sensitivity. First publishable result
+- [ ] 4. Design-adjusted uncertainty: finite-population simulation, the score covariance and its rank, the curvature-adjusted likelihood
+- [ ] 5. Cohort models that share information (shifted schedule, adjacent-cohort smoothing, shared shape), judged by hindcasts. Second publishable result
+- [ ] 6. Single-year cohorts, first births, men if not already done
+
+---
+
+## Task 24: Does the uniform imputation of coarse marriage dates bias the published curves?
+
+**Status:** Not started (opened 2026-12-02, from the Task 23 review).
+
+From cycle 10 the public files give the year of first marriage, the integer age at interview and the interview month. `add_bounds` turns these into an interval two years wide for age at marriage (the marriage year minus a one-year window of possible birth dates), and `impute_times` draws uniformly across it. But the difference of a date uniform within a year and a birth date uniform within a one-year window has a triangular distribution over that interval, not a uniform one, so the imputation puts too much weight near the ends. The hazard also changes steeply over two years in the early twenties, which neither distribution accounts for. The bias could be negligible after averaging; it hasn't been measured.
+
+The test: cycles 3–9 have month-level dates. Coarsen them by the cycle-10 rules (keep the interview month, integer age and marriage year; drop the rest), run `design_curves` on the coarsened data, and compare with the curves from the real dates, by cohort and age, against the intervals. Then try the fix: draw the birth offset and the marriage month separately, uniformly within their own windows, and take the difference, which gives the triangular distribution. About 21% of coarse respondents also have a reconstructed birth year within a year of a decade boundary, so their cohort is uncertain too; the coarsened run measures that as well.
+
+### Scope
+
+- [ ] A coarsening function that reproduces what cycles 10–13 publish, tested on a few respondents by hand
+- [ ] Coarsened against real curves for cycles 3–9, women and men
+- [ ] The triangular draw (birth offset and marriage month drawn separately), and whether it closes the gap
+- [ ] If the difference matters: change `impute_times`, re-run the estimates, and record the change in the published figures
