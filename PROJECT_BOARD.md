@@ -10,7 +10,7 @@ Open:
 
 - Task 22: Read the NSFG through pdt-nsfg — done but for one workaround. `load_nsfg` masks the zeros that pdt-nsfg #8 (`missing_by` on a concept leaking onto its member variables) puts in men's plain TIMESMAR and EVRCHILN. When #8 is fixed: bump the pin, delete the masking, and check the frame hashes.
 - Task 23: A Bayesian model of first-marriage rates by cohort — proposed, not started. An RW2 over age for each cohort's log hazard, after OvertonParadox's, with the coarse dates in the likelihood. Design in `planning/bayesian_hazard.md`, revised after one external review.
-- Task 25: Update the divorce analysis — planned, revised after one external review; not started; pdt-nsfg #9 and #10 fixed in data-2026-12-02, which is now pinned. Divorce adds selection by the survey's age limits and competing risks (widowhood) to what the marriage analysis does. Design in `planning/divorce_update.md`.
+- Task 25: Update the divorce analysis — stage 1 (data) mostly done; the rest waits on a pdt-nsfg request for the 1982–1995 end dates and men's 2002 end type. Divorce adds selection by the survey's age limits and competing risks (widowhood) to what the marriage analysis does. Design in `planning/divorce_update.md`.
 
 Done:
 
@@ -1159,16 +1159,16 @@ The switch moved the published curves by 0.03 points on average and at most 0.64
 
 ## Task 25: Update the divorce analysis
 
-**Status:** Planned (2026-12-02), revised the same day after one external review; not started. pdt-nsfg fixed #9 and #10 in data-2026-12-02 (2026-12-02); the pin moved to it, adding men's `mardis01`, with the other columns hash-identical. Design in `planning/divorce_update.md`.
+**Status:** Planned (2026-12-02), revised the same day after one external review. Stage 1 in progress (2026-12-02). pdt-nsfg fixed #9 and #10 in data-2026-12-02 (2026-12-02); the pin moved to it, adding men's `mardis01`, with the other columns hash-identical. Design in `planning/divorce_update.md`.
 
 The divorce analysis was written in January 2017 (600babe, 88ddc48) and archived in Task 1 as `notebooks/archive/divorce.md`. It used women from 2002–2017 and men from 2006–2015, MAR1DISS as the duration, legal divorce as the event, and the old resampling estimator with propensity matching on age at marriage. Its helpers have since been removed, so it doesn't run, and its results weren't kept.
 
 The review found problems in the current extracts, independent of the update:
 
 - Men's `mar1diss` is months through 2013–2015 and a five-category code (0–12, 13–24, 25–36, 37–48 months, more than 4 years) from 2015–2017, under one name (pdt-nsfg #9). Nothing uses it yet, but the extracts carry it. pdt-nsfg now marks the change and cautions on load, but still returns one column.
-- Women's `cmdivorcx` is the legal divorce date through cycle 9 and, from cycle 10, NCHS's MARDIS01: the earlier of divorce and the end of living together.
+- Women's `cmdivorcx` was the legal divorce date through cycle 9 and, from cycle 10, NCHS's MARDIS01: the earlier of divorce and the end of living together. Fixed in 7813905: NaN from cycle 10, which publishes no divorce date.
 - pdt-nsfg had no men's MARDIS01, although NCHS's 2022–2023 male codebook does (pdt-nsfg #10). Now added as `mardis01`; in 2002, 129 men have a date but no MARREND4.
-- No widowhood date for 1982–1995 in pdt-nsfg's metadata; to check against the codebooks.
+- No widowhood date for 1982–1995 in pdt-nsfg's metadata. Wrong as a finding: pdt-nsfg carries only what clients ask for. NCHS's files have death dates and, in 1982 and 1988 DISFIRST and in 1995 MARDIS01, a recode with MARDIS01's definition (checked against the component dates on NCHS's files).
 
 The external review moved two problems to the center: selection by the survey's age limits (long durations are seen only for people who married young, who divorce more), and competing risks (Aalen–Johansen cumulative incidence, not one minus Kaplan-Meier). Age at marriage became part of the primary strategy, with marginal, age-specific and age-standardized estimates.
 
@@ -1176,7 +1176,7 @@ The external review moved two problems to the center: selection by the survey's 
 
 In the planning doc's six stages:
 
-- [ ] 1. Data semantics and availability: pdt-nsfg #9 and #10 (done, data-2026-12-02); stop filling `cmdivorcx` from MARDIS01; separation and widowhood definitions; an availability matrix by cycle and sex; its own commit with the hash comparison
+- [ ] 1. Data semantics and availability: pdt-nsfg #9 and #10 (done, data-2026-12-02); stop filling `cmdivorcx` from MARDIS01 (done, 7813905); separation and widowhood definitions, end codes compared, feasibility (done, findings 6–10 in the plan); availability matrix (`scripts/divorce_availability.py`). Left: from pdt-nsfg, the 1982–1995 end dates, men's 2002 MAREND1 and MAR1DISS, women's categorical MAR1DISS; `first_separation_date`'s universe change to report; then `mardis01` for 1982–1995 in its own commit
 - [ ] 2. Selection and support: age at marriage in the risk sets by duration, marriage cohort and cycle; support measures
 - [ ] 3. Joint constrained date imputation in `nsfg/intervals.py`, and the coarsening experiment against midpoint, uniform and triangular draws
 - [ ] 4. Weighted Aalen–Johansen with design-based variance in `nsfg/design.py`, with its tests

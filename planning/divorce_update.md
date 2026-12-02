@@ -31,9 +31,13 @@ These affect the current extracts, whether or not the update goes ahead.
 1. **Men's `mar1diss` mixes units** (pdt-nsfg #9). From 2015–2017 NCHS publishes men's MAR1DISS in five categories (1 = 0–12 months, 2 = 13–24, 3 = 25–36, 4 = 37–48, 5 = more than 4 years) under the name that held months before. `MaleMarriageData.mar1diss` holds months for 2006–2015 and codes 1–5 after. Nothing uses it yet. pdt-nsfg now marks the change and `load` gives a caution when it stacks the two, but still returns one column, so the analysis must choose releases or recode the months to the five categories.
 2. **Women's `cmdivorcx` changes meaning at cycle 10.** Through cycle 9 it is the legal divorce date (`first_divorce_date`). From cycle 10 `read_female` fills it from MARDIS01, which NCHS defines as the earlier of the divorce and the date the couple stopped living together. It should stop being filled from MARDIS01; a column for the end of the marriage in practice is a different column.
 3. **The 2017 event and duration disagreed.** MAR1DISS runs to MARDIS01, the earlier of separation and divorce. So a divorced woman's duration ran to her separation, while a woman separated but not yet divorced was censored at hers: two identical separations were classed differently depending on whether the divorce happened before the interview.
-4. **Women lose MAR1DISS from 2015.** The duration has to come from the marriage and dissolution dates, both years in those cycles.
+4. **Women's MAR1DISS becomes five categories from 2015**, as men's does (finding 1), rather than disappearing as this plan first said. NCHS's 2015–2017 to 2022–2023 files have it (the 2022–2023 codebook: 0–12, 13–24, 25–36, 37–48 months, more than 4 years), but pdt-nsfg's MAR1DISS lineage stops at 2013–2015, so the extracts don't. Where the dates are in months, MAR1DISS is exactly the end (or interview) date minus the marriage date, except for 3 women and 8 men in 2006–2010, so it adds nothing there; in the coarse cycles its categories narrow durations under four years.
 5. **pdt-nsfg had no men's MARDIS01** (pdt-nsfg #10), though NCHS's 2022–2023 male codebook has it (416 men). It is now in every male release from 2002 and in `MaleMarriageData.mardis01`, a century month through 2013–2015 and a year after. Its counts match the men's end codes in every cycle except 2002, where 129 men have a date but no MARREND4; that is for the comparison of end codes in stage 1.
-6. **No widowhood date found for 1982–1995.** pdt-nsfg's metadata has the type of dissolution (1982 F18_1, 1988 F23M1, 1995 MAREND01), the divorce date and the separation date for the first husband, but no date of the husband's death. 1982 and 1988 skip from the type question (F18_1, F23M1) to the divorce date, so there may be a death-date variable in the files that pdt-nsfg doesn't carry. To check against the codebooks.
+6. **Every cycle has NCHS's own date for the end of the first marriage.** This plan first said there was no widowhood date before 2002; that came from pdt-nsfg's metadata, which holds only the variables clients have asked for. NCHS's setup files have a death date (1982 F19_1CM, 1988 F24M1MO, 1995 WNH1DIE), a date the couple stopped living together for divorced women (1982 F20_1CM, 1988 F25M1MO, 1995 WNSTPH1), and a recode for the end of the first marriage: 1982 and 1988 DISFIRST, 1995 MARDIS01. Compared on NCHS's files, DISFIRST equals the death date for every widow with one, the stopped-living-together date (not the divorce date) for every divorced woman with one, and the separation date for every separated woman with one; 1995's MARDIS01 does the same. That is MARDIS01's definition from 2002, which the 2022–2023 recode specification states: the husband's death; for a divorce, the earlier of the divorce and the date they stopped living together; for a separation, the date they stopped living together. So one variable, with one definition, covers 1982 to 2024–2025, and the widowhood dates are in it. pdt-nsfg carries none of DISFIRST, 1995's MARDIS01 or the death dates.
+7. **`first_separation_date` changes universe.** In 1982 and 1988 it is the separation date asked of separated women (F22_1CM, F27M1MO: 346 and 308 women); in 1995 WNSTPH1 is asked of divorced women (1,230, none separated). The divorced women's own stopped-living-together dates in 1982 and 1988 (F20_1CM, F25M1MO) aren't in the concept. With DISFIRST and MARDIS01 the analysis doesn't need the concept, but it is wrong as declared.
+8. **Men's 2002 end type comes from the wrong question.** `MAREND01_H` recodes MARREND4, "how marriage ended, 1st former wife", which isn't asked of a man still married to, or separated from, his only wife without a divorce. NCHS's 2002 male file has its own recode, MAREND1 ("how R's first marriage ended"), which types 703 of the 705 men with an end date; MARREND4 types 576. pdt-nsfg doesn't carry MAREND1, nor 2002's male MAR1DISS (its lineage starts in 2006).
+9. **Feasibility.** In every cycle with an end date: no end before the marriage, none after the interview. Ends in the same month as the marriage: 11–24 women and 7–14 men per month-level cycle; in the same year: 39–73 women and 31–55 men per year-level cycle, the case the joint draw must handle. Three divorced women (2002, 2006–2010) have an end after the divorce date, and 16 in 1995 stopped living together after the divorce; MARDIS01 takes the earlier. An end type with no date: 4 women in 2022–2023, 8 in 2024–2025, 1 man in 2024–2025.
+10. **Reconciliation.** The separation in MARDIS01 is the date R and the husband stopped living together, asked only where the marriage is no longer intact (2022–2023: R not currently married to or widowed from him). A separation followed by a reconciliation within an intact marriage is therefore not an end. Which separation is dated when a couple separated, reconciled and separated again isn't stated; 1995 asks the earlier separations separately (LVAPRTH1, TMSLNGH1, times lived apart), which suggests the date is the final one. To confirm in the questionnaires.
 
 ## What the data provide
 
@@ -51,30 +55,29 @@ First marriages in the current extracts, by decade of marriage:
 
 Men, from 2002 only: 4,126 first marriages in the 1990s (1,868 ended), 6,280 in the 2000s (1,863), 3,602 in the 2010s (588). The widowed shares are of marriages sampled, by interview; they aren't cumulative incidences.
 
-The first stage of the work is to replace this with a full availability matrix, by cycle and sex, of what each needed fact rests on and at what precision. What is known so far:
+The availability matrix, by fact and sex, from NCHS's files and the extracts (`scripts/divorce_availability.py` gives the counts by cycle; NCHS's variable in parentheses where it is not yet in the extracts):
 
 | Needed | Women | Men |
 |---|---|---|
 | First marriage date | month to 2013–2015, year after | month to 2013–2015, year after |
-| How it ended | every cycle | 2002 (MARREND4, recoded), 2006 on |
-| Separation date | 1982–1995 | to check |
-| Legal divorce date | 1982 to 2013–2015 | 2002 to 2013–2015 (CMDIVW) |
-| End in practice (MARDIS01) | month 2002 to 2013–2015, year after | month 2002 to 2013–2015, year after |
-| Widowhood date | MARDIS01 from 2002; 1982–1995 unknown | to check |
-| Duration (MAR1DISS) | months 2002 to 2013–2015 | months 2006 to 2013–2015, categories after |
+| How it ended | every cycle (MAREND01_H) | 2002 incomplete (finding 8; NCHS's MAREND1), 2006 on |
+| End in practice, widowhood included | month 2002 to 2013–2015, year after; 1982–1995 not in the extracts (DISFIRST, DISFIRST, MARDIS01) | month 2002 to 2013–2015, year after |
+| Legal divorce date | month 1982 to 2013–2015; none after | month 2002 to 2013–2015 (CMDIVW, first former wife); none after |
+| Separation date | the end in practice serves; `first_separation_date` changes universe (finding 7) | the end in practice serves |
+| Duration (MAR1DISS) | months 2002 to 2013–2015; categories after (not in the extracts) | months 2006 to 2013–2015 (2002 not in the extracts), categories after |
 | Interview date | month | month |
 
-Men's and women's codes for how the marriage ended also need checking against each other, rather than assuming MAREND01 and the recoded MARREND4 agree. A male cycle that can't support the primary event definition is left out of the primary analysis, with the reason given, rather than filled in with legal divorce.
+With the end date for 1982–1995 and men's 2002 end type from pdt-nsfg, every cycle supports the primary event, for women from 1982 and men from 2002. Until then, the women's cycles before 2002 and the men's 2002 cycle wait. A male cycle that can't support the primary event definition is left out of the primary analysis, with the reason given, rather than filled in with legal divorce.
 
 ## Estimands
 
 ### The event
 
-The primary event is the end of the first marriage in practice: the earlier of separation and divorce, which is what MARDIS01 records from 2002 and what can be built for 1982–1995 from the separation and divorce dates. It is the only definition available in every cycle, and the 2017 inconsistency (finding 3) can't arise. Figures are labeled "percent of first marriages that ended in separation or divorce, by years since the wedding", not "divorce rate", which readers take for legal divorce or an annual rate.
+The primary event is the end of the first marriage in practice: the earlier of separation and divorce, which is what MARDIS01 records from 1995 and DISFIRST in 1982 and 1988 (finding 6). It is the only definition available in every cycle, and the 2017 inconsistency (finding 3) can't arise. Figures are labeled "percent of first marriages that ended in separation or divorce, by years since the wedding", not "divorce rate", which readers take for legal divorce or an annual rate.
 
 Two things to check before committing:
 
-- **Reconciliation.** Whether the separation dates are the final separation or the first, and whether NCHS's instruments treat a separation followed by reconciliation as an end. The early cycles' variables are specific to the first husband ("R and first husband stopped living together"); whether they and MARDIS01 measure the same separation needs the questionnaires.
+- **Reconciliation.** A separation within a marriage that is intact at the interview is not an end (finding 10). Whether the date is the final separation when there were several needs the questionnaires.
 - **Comparability.** Legal divorce alone, through 2013–2015, as a secondary analysis, for comparison with other research and to measure how much the definition matters.
 
 ### Competing risks
@@ -160,7 +163,7 @@ The summary table, with cells left blank where the support isn't there:
 
 ## Plan
 
-1. **Data semantics and availability.** pdt-nsfg #9 and #10 (fixed, data-2026-12-02); stop filling `cmdivorcx` from MARDIS01, with a separate column for the end in practice; the separation and widowhood definitions (finding 6 and the reconciliation question); men's and women's end codes compared; feasibility checks (end after marriage, no later than interview). Deliverable: corrected extracts, in their own commit with the hash comparison, and the availability matrix.
+1. **Data semantics and availability.** pdt-nsfg #9 and #10 (fixed, data-2026-12-02); stop filling `cmdivorcx` from MARDIS01 (done, 2026-12-02); the separation and widowhood definitions (findings 6, 7 and 10); men's and women's end codes compared (finding 8); feasibility checks (finding 9); the availability matrix (`scripts/divorce_availability.py`). Left: the end date for 1982–1995, men's 2002 end type and the categorical MAR1DISS from pdt-nsfg, then `mardis01` filled for 1982–1995 in its own commit with the hash comparison.
 2. **Selection and support.** The age-at-marriage composition of the risk sets by duration, marriage cohort and cycle, and the support measures. Deliverable: the diagnostics that set the estimation and reporting strategy.
 3. **Date imputation.** Joint constrained draws in `nsfg/intervals.py`, tested on the cases above, and the coarsening experiment against the alternatives.
 4. **Competing risks.** Weighted Aalen–Johansen with design-based variance in `nsfg/design.py`, tested on constant hazards, against `survfit`, and against replicate-weight or jackknife variances; compared with censored Kaplan-Meier.
@@ -171,9 +174,7 @@ The comparison with 2017, if done, changes one thing at a time, so each change c
 
 ## Questions
 
-- Do the separation variables mean the same thing in 1982–1995 and in MARDIS01, and how does each treat reconciliation?
-- Is there a widowhood date for 1982–1995? If not, a widowed marriage in those cycles ended at an unknown time between the wedding and the interview, an interval-censored competing event.
-- Can men's data from 2015 support the primary event once MARDIS01 is available, or do those cycles stay out of the men's primary analysis?
+- When a couple separated more than once before the marriage ended, which separation does the date record? (Finding 10.)
 - How large is the age-limit selection in practice, and how much of the reporting range survives standardization?
 
 ## Relation to other tasks
@@ -192,3 +193,5 @@ Revised 2026-12-02 after one external review. The main changes:
 - The data stage comes first and includes an availability matrix; `cmdivorcx` stops being filled from MARDIS01; male cycles that can't support the event are left out rather than substituted. Two new open questions: reconciliation, and widowhood dates before 2002 (finding 6, from checking pdt-nsfg's metadata).
 - Validation: the coarsening experiment compares five methods at short durations too, and is required before publishing coarse-cycle results; interval calibration needs resampling, since coarsening the same data again is deterministic; the competing-risk variance needs its own reference, since R's `survey` has none.
 - Reporting rests on support measures, with a two-year column added; the comparison with 2017 changes one thing at a time.
+
+Stage 1, the same day, corrected two findings: there is a date for the end of the marriage, widowhood included, in every cycle (NCHS's DISFIRST and MARDIS01), and women's MAR1DISS continues from 2015 in categories. It added the universe change in `first_separation_date`, men's 2002 end type, the feasibility counts and what MARDIS01 does with reconciliation.
