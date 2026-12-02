@@ -9,7 +9,7 @@ The divorce analysis is from 2017, doesn't run, and has problems beyond its age:
 1. **Selection by the survey's age limits.** The NSFG interviews people up to 44 (49 from 2015), so long marriage durations are observed only for people who married young. Age at marriage is the strongest known predictor of divorce, so the risk set at long durations is not a random sample of the marriages that reached them.
 2. **Competing risks.** A first marriage can end in separation or divorce, or in widowhood. The quantity readers want is the share that ended in separation or divorce, which is a cumulative incidence, not one minus a Kaplan-Meier curve.
 
-The data side also needs work first: three variables change meaning across releases or are missing, two of them now filed with pdt-nsfg (#9, #10).
+The data side also needs work first: three variables changed meaning across releases or were missing. pdt-nsfg fixed two of them (#9, #10) in data release data-2026-12-02, which this repo now uses.
 
 ## The 2017 analysis
 
@@ -28,11 +28,11 @@ None of it runs now: `thinkstats2` and the old estimation and reader functions h
 
 These affect the current extracts, whether or not the update goes ahead.
 
-1. **Men's `mar1diss` mixes units** (pdt-nsfg #9). From 2015–2017 NCHS publishes men's MAR1DISS in five categories (1 = 0–12 months, 2 = 13–24, 3 = 25–36, 4 = 37–48, 5 = more than 4 years) under the name that held months before. `MaleMarriageData.mar1diss` holds months for 2006–2015 and codes 1–5 after. Nothing uses it yet.
+1. **Men's `mar1diss` mixes units** (pdt-nsfg #9). From 2015–2017 NCHS publishes men's MAR1DISS in five categories (1 = 0–12 months, 2 = 13–24, 3 = 25–36, 4 = 37–48, 5 = more than 4 years) under the name that held months before. `MaleMarriageData.mar1diss` holds months for 2006–2015 and codes 1–5 after. Nothing uses it yet. pdt-nsfg now marks the change and `load` gives a caution when it stacks the two, but still returns one column, so the analysis must choose releases or recode the months to the five categories.
 2. **Women's `cmdivorcx` changes meaning at cycle 10.** Through cycle 9 it is the legal divorce date (`first_divorce_date`). From cycle 10 `read_female` fills it from MARDIS01, which NCHS defines as the earlier of the divorce and the date the couple stopped living together. It should stop being filled from MARDIS01; a column for the end of the marriage in practice is a different column.
 3. **The 2017 event and duration disagreed.** MAR1DISS runs to MARDIS01, the earlier of separation and divorce. So a divorced woman's duration ran to her separation, while a woman separated but not yet divorced was censored at hers: two identical separations were classed differently depending on whether the divorce happened before the interview.
 4. **Women lose MAR1DISS from 2015.** The duration has to come from the marriage and dissolution dates, both years in those cycles.
-5. **pdt-nsfg has no men's MARDIS01** (pdt-nsfg #10), though NCHS's 2022–2023 male codebook has it (416 men). Without it, men's dissolution timing from 2015 is only the MAR1DISS category, whose top code is "more than 4 years".
+5. **pdt-nsfg had no men's MARDIS01** (pdt-nsfg #10), though NCHS's 2022–2023 male codebook has it (416 men). It is now in every male release from 2002 and in `MaleMarriageData.mardis01`, a century month through 2013–2015 and a year after. Its counts match the men's end codes in every cycle except 2002, where 129 men have a date but no MARREND4; that is for the comparison of end codes in stage 1.
 6. **No widowhood date found for 1982–1995.** pdt-nsfg's metadata has the type of dissolution (1982 F18_1, 1988 F23M1, 1995 MAREND01), the divorce date and the separation date for the first husband, but no date of the husband's death. 1982 and 1988 skip from the type question (F18_1, F23M1) to the divorce date, so there may be a death-date variable in the files that pdt-nsfg doesn't carry. To check against the codebooks.
 
 ## What the data provide
@@ -59,7 +59,7 @@ The first stage of the work is to replace this with a full availability matrix, 
 | How it ended | every cycle | 2002 (MARREND4, recoded), 2006 on |
 | Separation date | 1982–1995 | to check |
 | Legal divorce date | 1982 to 2013–2015 | 2002 to 2013–2015 (CMDIVW) |
-| End in practice (MARDIS01) | month 2002 to 2013–2015, year after | missing (#10) |
+| End in practice (MARDIS01) | month 2002 to 2013–2015, year after | month 2002 to 2013–2015, year after |
 | Widowhood date | MARDIS01 from 2002; 1982–1995 unknown | to check |
 | Duration (MAR1DISS) | months 2002 to 2013–2015 | months 2006 to 2013–2015, categories after |
 | Interview date | month | month |
@@ -160,7 +160,7 @@ The summary table, with cells left blank where the support isn't there:
 
 ## Plan
 
-1. **Data semantics and availability.** pdt-nsfg #9 and #10 (in progress there); stop filling `cmdivorcx` from MARDIS01, with a separate column for the end in practice; the separation and widowhood definitions (finding 6 and the reconciliation question); men's and women's end codes compared; feasibility checks (end after marriage, no later than interview). Deliverable: corrected extracts, in their own commit with the hash comparison, and the availability matrix.
+1. **Data semantics and availability.** pdt-nsfg #9 and #10 (fixed, data-2026-12-02); stop filling `cmdivorcx` from MARDIS01, with a separate column for the end in practice; the separation and widowhood definitions (finding 6 and the reconciliation question); men's and women's end codes compared; feasibility checks (end after marriage, no later than interview). Deliverable: corrected extracts, in their own commit with the hash comparison, and the availability matrix.
 2. **Selection and support.** The age-at-marriage composition of the risk sets by duration, marriage cohort and cycle, and the support measures. Deliverable: the diagnostics that set the estimation and reporting strategy.
 3. **Date imputation.** Joint constrained draws in `nsfg/intervals.py`, tested on the cases above, and the coarsening experiment against the alternatives.
 4. **Competing risks.** Weighted Aalen–Johansen with design-based variance in `nsfg/design.py`, tested on constant hazards, against `survfit`, and against replicate-weight or jackknife variances; compared with censored Kaplan-Meier.
