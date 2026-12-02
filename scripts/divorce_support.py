@@ -35,6 +35,7 @@ Counts and weighted shares only; nothing respondent-level is written.
 
     python scripts/divorce_support.py
     python scripts/divorce_support.py --sex female --markdown
+    python scripts/divorce_support.py --impute joint   # dates drawn, not mid-year
 """
 
 import argparse
@@ -46,7 +47,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from nsfg.divorce import AGE_LABELS, COARSE, spells  # noqa: E402
+from nsfg.divorce import AGE_LABELS, COARSE, impute, spells  # noqa: E402
 from nsfg.paths import interim  # noqa: E402
 
 SOURCES = {"female": "FemMarriageData.parquet", "male": "MaleMarriageData.parquet"}
@@ -227,6 +228,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--sex", choices=list(SOURCES), nargs="*", default=list(SOURCES))
     parser.add_argument("--markdown", action="store_true")
+    parser.add_argument("--impute", choices=["joint", "triangular", "uniform"],
+                        help="one imputation of the coarse dates instead of mid-year")
+    parser.add_argument("--seed", type=int, default=17)
     args = parser.parse_args()
 
     def show(title, table, digits=2):
@@ -237,6 +241,8 @@ def main():
 
     for sex in args.sex:
         sp = spells(pd.read_parquet(interim(SOURCES[sex])))
+        if args.impute:
+            sp = impute(sp, np.random.default_rng(args.seed), args.impute)
         print(f"\n=== {sex}: {len(sp)} first marriages, cycles 6-13")
         show(f"{sex}: share followed at least t years", followup(sp))
         show(f"{sex}: bands among marriages at risk at t", composition(sp))

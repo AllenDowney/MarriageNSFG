@@ -202,12 +202,38 @@ Four bands fail early because marriages before 20 have become rare: 82 men's in 
 - Age-specific curves by band, each to its own range.
 - The 2020s: 2–4 years, enough for early dissolution.
 
+## Stage 3 results
+
+`nsfg.intervals.draw_marriage_dates` draws the birth, marriage and end dates of a coarse record together, each uniform in its published window, repeating the draw until the end follows the marriage, neither follows the interview, and the duration falls in its MAR1DISS category where one is published. `nsfg.divorce.impute` applies it, or the simpler methods, to the spells; the draws are centred on their months so that durations are comparable with the month-level cycles. Tests (`tests/test_divorce.py`) cover the plan's cases: same-year marriages and ends (duration a one-sided triangle on 0–12 months, mean 4), ends and marriages in the interview year, the category for ended and intact marriages, a band boundary (the band varies with the draw), a contradictory category (flagged, not clipped), and the Aalen–Johansen point estimate against constant hazards.
+
+**Coarsening experiment** (`scripts/check_divorce_coarsening.py`, 20 imputations; tables in `figures/divorce_coarsening_check_{female,male}.csv`): the 14,513 women's and 8,782 men's first marriages with month-level dates (2002 to 2013–2015) coarsened by the 2015 rules, imputed, and compared with the estimates from the real dates, at durations where at least 50 marriages are at risk. Mean absolute difference from the real dates, percentage points, women / men:
+
+| Method | Marginal | Under 30, standardized | By band | Marginal, first 2 years |
+|---|---|---|---|---|
+| Midpoint (the readers' mid-year dates) | 1.06 / 1.12 | 1.22 / 1.10 | 1.38 / 1.46 | 1.22 / 1.46 |
+| Uniform | 0.38 / 0.28 | 0.48 / 0.37 | 0.85 / 0.91 | 0.48 / 0.34 |
+| Triangular | 0.34 / 0.28 | 0.43 / 0.41 | 0.72 / 0.80 | 0.40 / 0.33 |
+| Joint, with MAR1DISS category | 0.24 / 0.21 | 0.35 / 0.27 | 0.67 / 0.66 | 0.25 / 0.22 |
+| Joint, without category | 0.37 / 0.33 | 0.49 / 0.46 | 0.77 / 0.84 | 0.47 / 0.39 |
+
+- Midpoint dates are biased upward by about 1 to 2.5 points from 1 to 5 years: a marriage that ends in the year after the wedding is put exactly 12 months in, so ends pile up at one year. They should not be used for the estimates.
+- The joint draw with the category has the smallest errors in every estimate and for both sexes, on average a quarter of the rough standard error (sqrt(F(1 - F)/n_eff)) for the marginal and under-30 curves. Without the category it is no better than the triangular draw: the gain comes from the category, which narrows durations under four years.
+- Every stochastic method has a small downward bias, 0.1 to 0.4 points: the draws are uniform within the year, and real weddings are not (they peak in summer). Not corrected for now.
+- The largest errors are in thin band cells, for instance women married at 25–29 in the 1980s at 10 years, 5 points with a rough standard error of 6; and 1–1.3 points in the 1980s under-30 curve from 10 years on, for every method including midpoint, which comes from band assignment, not durations.
+- No record is flagged as contradictory, in the experiment or in the 6,953 men's coarse records that carry a category.
+
+So the estimates use the joint draw. Men's records have the category; women's will once pdt-nsfg carries MAR1DISS from 2015 (#11), and until then the women's coarse cycles carry the error of the "without category" row.
+
+**Stage 2 again, on joint draws** (`scripts/divorce_support.py --impute joint`, two draws): the supported ranges move by at most two years (women's 1990s under-30 curve 19 instead of 20; men's 2000s 19 instead of 20, 2010s 11 instead of 12). The tilt where it can be measured is much as before: up to 1.07 for women and 1.11–1.16 for men at 15 years in the 2000s. The cutoffs adopted in stage 2 sit near these thresholds, so stage 5 applies the rules to estimates averaged over the imputations, not to one draw.
+
+**Not done here:** calibration of the intervals from Rubin's rules, which needs the design-based variance (stage 4) and resampled PSUs, since coarsening the same data again is deterministic.
+
 ## Plan
 
 1. **Data semantics and availability.** pdt-nsfg #9 and #10 (fixed, data-2026-12-02); stop filling `cmdivorcx` from MARDIS01 (done, 2026-12-02); the separation and widowhood definitions (findings 6, 7 and 10); men's and women's end codes compared (finding 8); feasibility checks (finding 9); the availability matrix (`scripts/divorce_availability.py`). Left: the end date for 1982–1995 and the categorical MAR1DISS (pdt-nsfg #11), men's 2002 end type (#12), then `mardis01` filled for 1982–1995 in its own commit with the hash comparison.
 2. **Selection and support.** The age-at-marriage composition of the risk sets by duration, marriage cohort and cycle, and the support measures. Deliverable: the diagnostics that set the estimation and reporting strategy. Done for 2002 on, 2026-12-02 ([Stage 2 results](#stage-2-results)); to rerun with the 1982–1995 cycles (#11) and after stage 3's date imputation.
-3. **Date imputation.** Joint constrained draws in `nsfg/intervals.py`, tested on the cases above, and the coarsening experiment against the alternatives.
-4. **Competing risks.** Weighted Aalen–Johansen with design-based variance in `nsfg/design.py`, tested on constant hazards, against `survfit`, and against replicate-weight or jackknife variances; compared with censored Kaplan-Meier.
+3. **Date imputation.** Joint constrained draws in `nsfg/intervals.py`, tested on the cases above, and the coarsening experiment against the alternatives. Done 2026-12-02 ([Stage 3 results](#stage-3-results)), except calibration, which moves to stage 4.
+4. **Competing risks.** Weighted Aalen–Johansen with design-based variance in `nsfg/design.py`, tested on constant hazards, against `survfit`, and against replicate-weight or jackknife variances; compared with censored Kaplan-Meier. The point estimate exists (`nsfg.divorce.cumulative_incidence`, tested on constant hazards); stage 4 adds the variance, and then the calibration check of stage 3: coarsen bootstrap resamples of PSUs and count how often the intervals cover the real-date estimate.
 5. **Estimates.** Marginal, age-specific and age-standardized cumulative incidence by decade of marriage, women and men, with the support limits; `scripts/estimate_divorce.py`, figures in `figures/`, and `notebooks/divorce.md` replacing the archived notebook, which stays as a record. The first result that could be published.
 6. **Secondary analyses.** Legal divorce through 2013–2015; birth cohorts; sensitivity to pooling, to marriage year within decade and to the standardization; the comparison with 2017.
 
@@ -216,7 +242,8 @@ The comparison with 2017, if done, changes one thing at a time, so each change c
 ## Questions
 
 - When a couple separated more than once before the marriage ended, which separation does the date record? (Finding 10.)
-- Does the tilt stay small once the 1982–1995 cycles add older marriages to the early cohorts, and once stage 3 replaces mid-year dates?
+- Does the tilt stay small once the 1982–1995 cycles add older marriages to the early cohorts? (With joint draws in place of mid-year dates it does; [Stage 3 results](#stage-3-results).)
+- Is the downward bias of uniform-within-year draws, 0.1–0.4 points, worth correcting with the month distribution of weddings and separations from the month-level cycles?
 
 ## Relation to other tasks
 
@@ -238,3 +265,5 @@ Revised 2026-12-02 after one external review. The main changes:
 Stage 1, the same day, corrected two findings: there is a date for the end of the marriage, widowhood included, in every cycle (NCHS's DISFIRST and MARDIS01), and women's MAR1DISS continues from 2015 in categories. It added the universe change in `first_separation_date`, men's 2002 end type, the feasibility counts and what MARDIS01 does with reconciliation.
 
 Stage 2, the same day, measured the selection from 2002 on and fixed the reporting rule; the age-limit question moved from Questions to [Stage 2 results](#stage-2-results).
+
+Stage 3, the same day, built the joint date draw and the coarsening experiment; the joint draw with the MAR1DISS category is adopted, midpoint dates rejected.

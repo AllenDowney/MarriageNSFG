@@ -183,6 +183,87 @@ def impute_joint(df, rng):
     return pd.Series(times, index=df.index), pd.Series(cohort, index=df.index)
 
 
+# NCHS's MAR1DISS from 2015-2017: 1 = 0-12 months, 2 = 13-24, 3 = 25-36,
+# 4 = 37-48, 5 = more than 48
+MAR1DISS_EDGES = np.array([12, 24, 36, 48])
+
+
+def mar1diss_category(months):
+    """NCHS's five-category MAR1DISS for a duration in months (rounded)."""
+    return np.searchsorted(MAR1DISS_EDGES, np.round(months), side="left") + 1.0
+
+
+def _year_window(year, interview):
+    """A calendar year in months since 1900, cut at the interview; a year
+    after the interview (inconsistent) is kept whole."""
+    lo = (year - 1900) * 12
+    hi = np.minimum(lo + 12, interview)
+    return lo, np.where(hi > lo, hi, lo + 12)
+
+
+def draw_marriage_dates(interview, ager, mar_year, end_year, category, rng, max_tries=200):
+    """Draw a marriage's dates jointly, under every constraint NCHS publishes.
+
+    From cycle 10 a first marriage and its end are known to a calendar year,
+    the birth date to the year before the interview that the completed age
+    allows, and (men from 2015-2017; women once pdt-nsfg carries it, #11) the
+    duration to a MAR1DISS category. One draw of the dates sets every
+    quantity derived from them -- the duration, the age at marriage and its
+    band, the time to the interview -- so none of them can disagree. Each date
+    is uniform within its window; the draw is repeated, for the rows that
+    break a constraint, until the end follows the marriage, neither follows
+    the interview, and the duration (to the end, or to the interview for an
+    intact marriage) falls in its category. With the marriage and its end in
+    the same year, that makes the duration's distribution a triangle on one
+    side only, not the two-sided triangle of independent draws. (Task 25)
+
+    Rows still unresolved after `max_tries` contradict their own data; they
+    are drawn ignoring the category, with the end no earlier than the
+    marriage, and flagged.
+
+    interview: century month of the interview
+    ager: completed age at interview
+    mar_year, end_year: calendar years; end_year NaN for an intact marriage
+    category: MAR1DISS category, NaN where it isn't published
+
+    returns: birth, marriage, end (months since 1900, continuous; end NaN for
+        an intact marriage) and a boolean array of the flagged rows
+    """
+    interview = np.asarray(interview, float)
+    n = len(interview)
+    birth = interview - (np.asarray(ager, float) + 1) * 12 + 12 * rng.random(n)
+    mlo, mhi = _year_window(np.asarray(mar_year, float), interview)
+    end_year = np.asarray(end_year, float)
+    ended = ~np.isnan(end_year)
+    elo, ehi = _year_window(end_year, interview)
+    category = np.asarray(category, float)
+
+    marriage = np.full(n, np.nan)
+    end = np.full(n, np.nan)
+    todo = np.arange(n)
+    for _ in range(max_tries):
+        if not todo.size:
+            break
+        k = len(todo)
+        m = mlo[todo] + rng.random(k) * (mhi - mlo)[todo]
+        e = np.where(ended[todo], elo[todo] + rng.random(k) * (ehi - elo)[todo], np.nan)
+        stop = np.where(ended[todo], e, interview[todo])
+        cat = category[todo]
+        ok = (stop >= m) & (np.isnan(cat) | (mar1diss_category(stop - m) == cat))
+        marriage[todo[ok]], end[todo[ok]] = m[ok], e[ok]
+        todo = todo[~ok]
+
+    flagged = np.zeros(n, bool)
+    if todo.size:
+        flagged[todo] = True
+        k = len(todo)
+        m = mlo[todo] + rng.random(k) * (mhi - mlo)[todo]
+        e = elo[todo] + rng.random(k) * (ehi - elo)[todo]
+        marriage[todo] = m
+        end[todo] = np.where(ended[todo], np.maximum(e, m), np.nan)
+    return birth, marriage, end, flagged
+
+
 def coarsen(df):
     """Month-level respondents as cycles 10-13 would publish them (Task 24).
 
