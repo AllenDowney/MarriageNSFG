@@ -2,17 +2,13 @@
 
 Numbered tasks for tracking work. Each task has a permanent number; add new tasks at the end. Update status as work progresses.
 
-### Current focus (2026-12-01)
+### Current focus (2026-12-02)
 
-Cycle 12 (2022–2023) is in, the history is purged, and the harmonized extracts are published as a release. The next piece of work is Task 22: read the NSFG through pdt-nsfg instead of this repo's own per-cycle readers. PublicDataToolkit's Task 75 extended pdt-nsfg to every file and variable this repo reads, and left a plan for the switch.
+Nothing is in progress. The NSFG is read through pdt-nsfg's data release `data-2026-12-01.2`, cycles 3 (1982) to 13 (2024-2025); estimates are weighted with design-based intervals; the coarse dates from cycle 10 are imputed within their intervals. The harmonized extracts are release `data-2026-12-01.1`, still hash-identical to what the code builds.
 
 Open:
 
-- Task 22: Read the NSFG through pdt-nsfg — in progress. Each table is one `pdt.load` request to pdt-nsfg's data release (now `data-2026-12-01.2`, toolkit v0.2.19), harmonized in one function, using pdt-nsfg's derived variables where it has them; cycle 13 (2024-2025) is in. Figures re-rendered with fonts installed (3cc06e6, then with cycle 13). Extracts published as release `data-2026-12-01.1` (from 8c02615: cycles 3-13, with `stratum` and `psu`). pdt-nsfg's #4, #5 and #7 are in (data-2026-12-01.2); remaining: a workaround for pdt-nsfg #8.
-- Task 18: Age at marriage is interval-censored from cycle 10 — done (2026-12-01). Published curves and both survival notebooks impute dates inside each respondent's interval, with design-based errors combined by Rubin's rules (`design_curves`).
-- Task 16: Weighted analysis instead of bootstrap resampling — done (2026-12-01); extracts published as `data-2026-12-01.1`. Estimates are weighted with design-based intervals (`nsfg/design.py`), tested against R's survey package; bands are 1.2–1.9x the bootstrap's, which understated them.
-- Task 17: Clean up `stop` cells and dead code so every notebook executes end to end — done (2026-12-01). Every notebook runs clean, and `make execute` fails if one doesn't.
-- Task 10: Consolidated codebook metadata — not started, and probably superseded by pdt-nsfg's metadata once Task 22 is done.
+- Task 22: Read the NSFG through pdt-nsfg — done but for one workaround. `load_nsfg` masks the zeros that pdt-nsfg #8 (`missing_by` on a concept leaking onto its member variables) puts in men's plain TIMESMAR and EVRCHILN. When #8 is fixed: bump the pin, delete the masking, and check the frame hashes.
 
 Done:
 
@@ -25,56 +21,20 @@ Done:
 - Task 7: Cycle 12's education recode — not a defect.
 - Task 8: PEP-8 rename and dispatch wrapper; verified byte-identical output.
 - Task 9: Pandas landmines — the one live site was dead code.
+- Task 10: Consolidated codebook metadata — closed as superseded by pdt-nsfg (2026-12-02).
 - Task 11: Validation coverage; `nsfg/validate.py` and 15 unit tests.
 - Task 12: `CLAUDE.md` (`7f8eccb`).
 - Task 13: `thinkstats2` excised by deleting the unreachable code that used it.
 - Task 14: Reconstructed `cmbirth` was a year off in cycles 10–12; fixed.
 - Task 15: Columns `fertility` and `intent` referenced but the pipeline did not produce.
+- Task 16: Weighted analysis instead of bootstrap resampling (2026-12-01). Design-based intervals (`nsfg/design.py`), tested against R's survey package; bands are 1.2–1.9x the bootstrap's, which understated them.
+- Task 17: Every notebook executes end to end (2026-12-01), and `make execute` fails if one doesn't.
+- Task 18: Age at marriage is interval-censored from cycle 10 (2026-12-01). Published curves and both survival notebooks impute dates inside each respondent's interval, combined by Rubin's rules (`design_curves`).
 - Task 19: Pre-purge backup verified and deleted (2026-11-10).
 - Task 20: The "NSFG may not be redistributed" claim corrected.
 - Task 21: Harmonized extracts published as release `data-2026-11-10`.
 
-### How this repo fits together
-
-`clean_nsfg.ipynb` is the hub. It calls one reader per cycle out of `marriage.py`, harmonizes them, concatenates, and writes the files every other notebook reads:
-
-```
-raw NSFG (.dat.gz + .dct, .sas7bdat)
-  -> marriage.py  ReadFemResp1982..2023 / ReadMaleResp2002..2023
-     -> clean_nsfg.ipynb   (concat cycles 3..12)
-        -> FemMarriageData.hdf    read by 9 notebooks
-        -> MaleMarriageData.hdf   read by 6 notebooks
-        -> marriage_nsfg_{female,male}.csv.gz   (nothing in-repo reads these)
-
-marriage.ipynb -> shelve sf_map -> ipums.ipynb     (only cross-notebook handoff)
-```
-
-Cycle numbers are NSFG's own: cycle 3 is 1982, cycle 12 is 2022–2023.
-
-There are effectively **two codebases** here. The modern one — `utils.py` plus `marriage_education*`, `fertility`, `intent`, `*_lifelines` — uses `lifelines`, `empiricaldist` and `seaborn`. The legacy one — `marriage.ipynb`, `survival.ipynb`, `divorce.ipynb`, `first.ipynb` — uses the vendored 2015 Think Stats modules (`thinkstats2.py`, `thinkplot.py`, `survival.py`, `nsfg.py`). They are joined at exactly one point: `marriage.py:317` calls `survival.EstimateHazardFunction`, and that single line is what keeps all four legacy modules loaded on every current run.
-
-`marriage.py` and `utils.py` both define `underride`, `decorate`, `legend`, `value_counts`, `resample_rows_weighted` and `percentile_rows`. The first three are identical; the last three are not. `intent.ipynb` and `fertility.ipynb` import both modules, so import order decides which definition wins.
-
-### Traps
-
-- Every reader in `marriage.py` uses a **bare relative filename** and assumes the CWD is the repo root.
-- `.gitattributes` is committed as of `5d3a315`, but LFS goes away entirely in Task 4 — do not add data files expecting LFS to keep covering them.
-- `make lint` and `make format` reference a `code/` directory and a `pyproject.toml`; neither exists. `make tests` needs `pytest` and `nbmake`, which are not installed.
-- `marriage_test.py` tests two functions that do not exist in `marriage.py`.
-- `validate1995/2002/2010/2013data.ipynb` import `nsfg3`, which does not exist anywhere. They have been unrunnable since 2017.
-- `first.ipynb`, `validate1982data.ipynb` and `validate1988data.ipynb` are **nbformat v3** — their cells live under `worksheets[0]`, not a top-level `cells` key, so naive notebook tooling silently fails on them.
-
-### Editing a notebook
-
-Not yet in force — this is the arrangement Task 1 establishes. After Task 1, `notebooks/*.md` is the tracked source of truth and `.ipynb` is a generated artifact:
-
-```bash
-make notebooks   # jupytext: notebooks/*.md -> .ipynb
-make execute     # jupyter nbconvert --execute --inplace
-make clean       # remove the generated .ipynb
-```
-
-Edit the `.md`, never the `.ipynb`. Format code cells with `jupytext --pipe black notebooks/*.md`. Executed notebooks are not committed; `figures/*.png` and the `.md` write-ups in `figures/` are the published record.
+How the repo fits together, its traps and the notebook workflow are in `CLAUDE.md`. The overview, trap list and editing notes that used to be here described the repo before Task 1 (per-cycle readers, HDFs, the vendored Think Stats modules) and are in git history.
 
 ---
 
@@ -126,8 +86,9 @@ tested afterwards. Commit everything before rewriting history.
 
 ## Task 2: Rebuild the conda environment
 
-**Status:** Environment built 2026-09-20 as `MarriageNSFG-py313`, alongside the
-current one. Not yet switched to. Design in `planning/environment.md`.
+**Status:** Done. The env was later lost and rebuilt under Task 22, as `MarriageNSFG`
+from `environment.yml`. Originally built 2026-09-20 as `MarriageNSFG-py313`, alongside
+the then-current one. Design in `planning/environment.md`.
 
 Python 3.13.15, numpy 1.26.4 → 2.5.3, scipy 1.18.1, matplotlib 3.11.2,
 statsmodels 0.15.0, pyarrow 25.0.0, lifelines 0.30.3, pyreadstat 1.3.6.
@@ -193,7 +154,7 @@ was the urgent one.
 
 ## Task 4: Remove NSFG/IPUMS data from the repo and its history
 
-**Status:** Not started.
+**Status:** Done 2026-09-20 (`8c77151`); see the summary at the top.
 
 **Context:** Two separate problems, both rooted in the same file.
 
@@ -280,7 +241,7 @@ was only discoverable by probing; nothing in the repo recorded it.
 
 ## Task 6: Update the analysis for the 2022–2023 cycle
 
-**Status:** Not started. Blocked on Task 7.
+**Status:** Done; see the summary at the top. (Was blocked on Task 7.)
 
 **Context:** This is the original motivation, and **most of it is already done**. The ETL already handles cycle 12 — `ReadFemResp2023` and `ReadMaleResp2023` exist, `clean_nsfg.ipynb` calls both, and both HDFs in the working tree already contain cycle 12:
 
@@ -487,8 +448,7 @@ def read_fem_resp(year):
 
 ## Task 9: Fix the pandas landmines
 
-**Status:** Not started, and less urgent than first recorded. See the correction
-below.
+**Status:** Done; the one live site was dead code. See the correction below.
 
 ### Correction to an earlier claim on this board
 
@@ -530,7 +490,9 @@ breakage at all**.
 
 ## Task 10: Consolidated codebook metadata
 
-**Status:** Not started.
+**Status:** Closed as superseded (2026-12-02).
+
+pdt-nsfg now does what this task set out to do. It carries every variable this analysis reads, in every release, with NCHS's codes, labels and missing codes typed from the documentation, and its concepts name which variable holds the same fact in each release. On this side, the `FEMALE` and `MALE` maps in `nsfg/marriage.py` are the variable table: one entry per output column, a pdt-nsfg variable or concept, with every recode written once in `read_female` and `read_male`. `FemMarriageData.txt` is gone. `codebooks/` stays, for grepping the question text. The unchecked items below were not done and are not needed.
 
 **Context:** The harmonization logic in `marriage.py` encodes a great deal of per-cycle knowledge — which variable holds education in which cycle, which sentinel values mean "refused", which cycles dropped `cmbirth` and need it reconstructed — and it is all implicit in the reader functions. `FemMarriageData.txt` was an attempt at documenting it, but it is 885 bytes, describes cycles 3–9 only, and predates most of the current columns.
 
@@ -803,8 +765,8 @@ agreeing with each other. A one-line assertion would have caught it in 2018.
 
 ## Task 15: `fertility.ipynb` and `intent.ipynb` reference columns the pipeline does not produce
 
-**Status:** Confirmed 2026-09-20, not started. Blocks the fertility and intent
-half of Task 6.
+**Status:** Done; see the summary at the top. (Confirmed 2026-09-20, when it
+blocked the fertility and intent half of Task 6.)
 
 **Context:** Found by re-running all six analysis notebooks after the Task 14
 fix. Four ran clean; two did not, and the cause is pre-existing rather than
@@ -993,7 +955,7 @@ Found while building it: the `MaleMarriageData.parquet` on disk was stale. It wa
 
 ## Task 22: Read the NSFG through pdt-nsfg
 
-**Status:** In progress (opened 2026-11-30).
+**Status:** Done (2026-12-02), but for one workaround waiting on pdt-nsfg #8; see the end of this section. Opened 2026-11-30.
 
 `nsfg/marriage.py` reads each cycle with its own reader: fixed-width colspecs for 1982–1995, Stata `.dct` files for 2002–2019, SAS files for 2022–2023, plus a derived `1988FemRespDataLines.dat.gz`. [pdt-nsfg](https://github.com/AllenDowney/pdt-nsfg) now holds every file and variable those readers use (PublicDataToolkit Task 75): ten releases, the female file of each and the male file from 2002, as common-format parquet with an exact round trip to NCHS's files, and with missing codes typed from NCHS's documentation. The plan for the switch is in `PublicDataToolkit/planning/tasks/task-75.md`, "The switch, as a plan".
 
