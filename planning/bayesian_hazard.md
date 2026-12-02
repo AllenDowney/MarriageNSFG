@@ -61,7 +61,7 @@ What that leaves is:
 - The marriage date lies in a calendar year.
 - So age at marriage, the difference, lies in an interval two years wide. If birth and marriage dates are each roughly uniform within their windows, the difference has a triangular distribution over the interval, peaked in the middle, not a uniform one.
 - A never-married respondent's age at interview lies in a one-year interval.
-- The birth window usually spans two calendar years, so the decade of birth is uncertain for respondents born near a decade boundary: about a fifth of the coarse respondents have a reconstructed birth year within a year of one.
+- The birth window usually spans two calendar years, so the decade of birth is uncertain for respondents born near a decade boundary. About a fifth of the coarse respondents have a reconstructed birth year within a year of one, but when the cycles with exact dates are coarsened, only 2.4% of women and 2.7% of men land in the wrong decade (Task 24).
 
 ## Target population and retrospective sampling assumptions
 
@@ -91,7 +91,7 @@ Some current results, as percent ever married with 90% intervals: women born in 
 ### What it doesn't do well
 
 - **The hazard is noisy.** KM gives the cumulative curve well, but its implied age-specific rates are noisy, and the rates are the quantity with a demographic interpretation: when in life people marry, and how that changes across cohorts.
-- **The imputation uses the wrong distribution.** It draws ages at marriage uniformly across the two-year interval, where the coarsening implies a triangular distribution, and it ignores that the hazard changes steeply over those two years in the early twenties. Whether this biases the published curves is being tested separately (Task 24, by coarsening the cycles that have exact dates).
+- **The imputation uses the wrong distribution.** It draws ages at marriage uniformly across the two-year interval, where the coarsening implies a triangular distribution, and it ignores that the hazard changes steeply over those two years in the early twenties. Coarsening the cycles that have exact dates shows the effect is small beyond 19, but every imputation overstates the share married just before 18 by up to about a point, because it smears the step up in the rate at the 18th birthday (Task 24).
 - **No borrowing.** Each cohort and each age is estimated separately, so the youngest cohorts, observed for only a few years, get wide intervals and stop early.
 - **No forecast.** The curves stop at the oldest age observed, so they can't say what share of the youngest cohorts will have married by 45.
 
@@ -108,6 +108,8 @@ $$
 where $f_c$ is an RW2 over age. This is a piecewise-exponential survival model: the cumulative hazard $H_c(t)$ is linear within each bin, and the survival function is $S_c(t) = \exp(-H_c(t))$. The share married by age $t$ is $1 - S_c(t)$.
 
 $f_c$ is anchored at a reference age, $f_c(25) = 0$, so that $\alpha_c$ is the log rate at 25, where every cohort has data. Centering $f_c$ over all of ages 10–50 instead, as OvertonParadox does, would make $\alpha_c$ an average over many ages the youngest cohorts haven't reached, and its prior a constraint on unobserved rates. Anchoring changes the meaning of the coordinates, not the efficient basis.
+
+First-marriage rates step up at 18, presumably the age of marriage without parental consent: in the cycles with exact dates, women's first marriages go from about 150 a month at 17 years 9–11 months to 313 at 18 years 0 months, and stay at 240–300 a month. An RW2 would smooth across that jump. With annual bins whose edges fall on integer ages, the bin starting at 18 can take the jump without bending the walk much; a finer grid would need a break in the walk at 18.
 
 At the boundaries, $S_c(10) = 1$. Three respondents report a first marriage before age 10 (one woman, two men), which are probably recording errors; they would be set aside, with the count reported. Interviews run to age 50, the upper edge of the grid.
 

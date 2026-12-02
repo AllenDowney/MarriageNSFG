@@ -88,6 +88,7 @@ def add_bounds(df, cycle_col="cycle"):
     out["t_lo"] = np.where(married, marry_lo, age_lo)
     out["t_hi"] = np.where(married, marry_hi, age_hi)
     out["observed"] = married
+    out["coarse"] = coarse
 
     # a marriage cannot precede birth, and cannot follow the interview
     out["t_lo"] = out.t_lo.clip(lower=0)
@@ -117,20 +118,91 @@ def add_birth_bounds(df, cycle_col="cycle"):
     return out
 
 
-def impute_times(df, rng):
-    """Draw one time uniformly inside each respondent's interval.
+def impute_times(df, rng, method="uniform"):
+    """Draw one time inside each respondent's interval.
 
     Married respondents get a draw from [t_lo, t_hi); censored respondents get a
     draw from their age interval. This replaces the midpoint convention with a
     draw, so repeated calls spread the discretization uncertainty rather than
     concealing it.
 
+    method: "uniform" draws uniformly across every interval. "triangular"
+        draws a coarse marriage age (`coarse` and `observed`, from add_bounds)
+        as the sum of two uniforms, the marriage date within its year minus
+        the birth date within its one-year window, which is triangular over
+        the two-year interval (Task 24); other rows are uniform.
     returns: Series of times
     """
     lo = df.t_lo.to_numpy(dtype=float)
     hi = df.t_hi.to_numpy(dtype=float)
     width = np.where(np.isfinite(hi - lo), hi - lo, 0.0)
-    return pd.Series(lo + rng.random(len(df)) * width, index=df.index)
+    u = rng.random(len(df))
+    if method == "triangular":
+        two = df["coarse"].to_numpy(bool) & df["observed"].to_numpy(bool)
+        u = np.where(two, (u + rng.random(len(df))) / 2, u)
+    elif method != "uniform":
+        raise ValueError(f"unknown method {method!r}")
+    return pd.Series(lo + u * width, index=df.index)
+
+
+def impute_joint(df, rng):
+    """Draw each coarse respondent's dates the way NCHS coarsened them.
+
+    From cycle 10 the birth date is known only to a one-year window (interview
+    date minus completed age) and the marriage date to a calendar year. One
+    draw of the birth date sets three things at once: the age at marriage
+    (with a marriage date drawn within its year, and no later than the
+    interview), the age at interview of the never married, and the decade of
+    birth, which near a decade boundary can differ from the one the readers
+    assign. Respondents with month-level dates keep their uniform draw and
+    their cohort. (Task 24)
+
+    df: after add_bounds, with cmintvw, ager, mardat01 and birth_index
+    returns: (Series of times, Series of birth_index)
+    """
+    times = impute_times(df, rng).to_numpy()
+    cohort = df["birth_index"].to_numpy(dtype=float).copy()
+    rows = np.flatnonzero(df["coarse"].to_numpy(bool))
+    sub = df.iloc[rows]
+    interview = sub["cmintvw"].to_numpy(float)
+    age = np.floor(sub["ager"].to_numpy(float))
+    birth = interview - (age + 1) * 12 + 12 * rng.random(len(rows))  # months since 1900
+    married = sub["observed"].to_numpy(bool)
+    mar_lo = (sub["mardat01"].to_numpy(float) - 1900) * 12
+    mar_hi = np.minimum(mar_lo + 12, interview)
+    mar_hi = np.where(mar_hi > mar_lo, mar_hi, mar_lo + 12)  # inconsistent dates: keep the year
+    marriage = mar_lo + rng.random(len(rows)) * (mar_hi - mar_lo)
+    t = np.where(married, marriage - birth, interview - birth) / 12
+    times[rows] = np.clip(t, 0, None)
+    cohort[rows] = np.floor(np.floor(birth / 12) / 10) * 10
+    return pd.Series(times, index=df.index), pd.Series(cohort, index=df.index)
+
+
+def coarsen(df):
+    """Month-level respondents as cycles 10-13 would publish them (Task 24).
+
+    Keeps the interview month and replaces the rest with what NCHS publishes
+    from cycle 10: age at interview in completed years and the calendar year
+    of the first marriage. The birth and marriage dates, age at marriage and
+    the cohort are then rebuilt by the readers' own rule
+    (`marriage._dates_and_ages`), exactly as for a real coarse cycle. The true
+    values are kept as `true_agemarry`, `true_ager` and `true_birth_index`.
+
+    df: respondents with month-level dates (cycles 3-9)
+    returns: a copy, with `coarse` True, for add_bounds(..., cycle_col="coarse_cycle")
+    """
+    from nsfg.marriage import RECONSTRUCTED, _dates_and_ages
+
+    out = df.copy()
+    out["true_agemarry"] = out["agemarry"]
+    out["true_ager"] = out["ager"]
+    out["true_birth_index"] = out["birth_index"]
+    out["ager"] = np.floor((out["cmintvw"] - out["cmbirth"]) / 12)
+    # century month 1 is January 1900
+    out["mardat01"] = (1900 + (out["cmmarrhx"] - 1) // 12).where(out["evrmarry"])
+    _dates_and_ages(out, pd.Series(RECONSTRUCTED[0], index=out.index))
+    out["coarse_cycle"] = 10
+    return out
 
 
 def _stable_slice(covered, sd, sd_ratio, sd_floor):
@@ -248,6 +320,7 @@ def design_curves(
     grid=None,
     rng=None,
     by="birth_index",
+    impute="uniform",
 ):
     """Fraction married by age for every group, with a design-based interval
     that also carries the uncertainty in the coarse dates.
@@ -262,6 +335,9 @@ def design_curves(
 
     df: the whole sample, after add_bounds, with `stratum` and `psu`; pass
         every respondent, so the design counts every PSU
+    impute: "uniform" or "triangular" (`impute_times`), or "joint"
+        (`impute_joint`), which also redraws a coarse respondent's cohort,
+        so `by` must be "birth_index"
     returns: {group: DataFrame indexed by age with fraction, sd, low, high},
         in percent; `sd` is the total standard error, which `_stable_slice`
         uses to cut the tail as it used the bootstrap spread
@@ -276,11 +352,22 @@ def design_curves(
         grid = np.arange(14 * 4, 46 * 4) / 4  # quarter years, exact
     df = df.copy()
     design = Design(df)
+    if impute == "joint":
+        groups = np.sort(df[by].dropna().unique())
+        if by != "birth_index":
+            raise ValueError("impute='joint' redraws birth_index; group by it")
+        # a coarse respondent's cohort can move to a neighbouring decade
+        groups = np.union1d(groups, np.concatenate([groups - 10, groups + 10]))
     fractions, variances = [], []
     for _ in range(n_imputations):
-        df["_t"] = impute_times(df, rng)
-        est = design.km("_t", "observed", grid, by=by, min_at_risk=1)
-        full = est.reindex(pd.MultiIndex.from_product([est.index.levels[0], grid], names=[by, "t"]))
+        if impute == "joint":
+            df["_t"], df["_by"] = impute_joint(df, rng)
+        else:
+            df["_t"], df["_by"] = impute_times(df, rng, impute), df[by]
+        est = design.km("_t", "observed", grid, by="_by", min_at_risk=1)
+        est.index = est.index.set_names(by, level=0)
+        keys = groups if impute == "joint" else est.index.levels[0]
+        full = est.reindex(pd.MultiIndex.from_product([keys, grid], names=[by, "t"]))
         fractions.append(full["fraction"].to_numpy() * 100)
         variances.append((full["se"].to_numpy() * 100) ** 2)
     index = full.index
@@ -317,5 +404,7 @@ def design_curves(
         covered = covered_all[sel]
         keep = _stable_slice(covered, curve["sd"].to_numpy(), sd_ratio, sd_floor)
         curve = curve.iloc[keep]
+        if impute == "joint" and not covered.any():
+            continue  # a neighbouring decade no draw reached
         curves[key] = curve[covered[keep]].rename_axis("age")
     return curves

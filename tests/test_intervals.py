@@ -174,3 +174,72 @@ class TestBirthBounds:
         b = add_birth_bounds(df)
         assert b.t_hi.iloc[0] - b.t_lo.iloc[0] == pytest.approx(MONTH)
         assert b.t_lo.iloc[0] < 23.25 < b.t_hi.iloc[0]
+
+
+class TestCoarsen:
+    """Month-level respondents rendered as cycles 10-13 publish them (Task 24)."""
+
+    def _resp(self):
+        from nsfg.marriage import digitize_resp
+
+        # interviewed December 1999 (cm 1200), born 30 years and 5 months before
+        df = pd.DataFrame(
+            {
+                "cycle": [9, 9],
+                "cmintvw": [1200.0, 1200.0],
+                "cmbirth": [835.0, 835.0],
+                "cmmarrhx": [1100.0, np.nan],  # April 1991
+                "evrmarry": [True, False],
+            }
+        )
+        df["ager"] = (df.cmintvw - df.cmbirth) / 12
+        df["agemarry"] = (df.cmmarrhx - df.cmbirth) / 12
+        df["year"] = ((df.cmbirth - 1) // 12).astype(np.int32)
+        digitize_resp(df)
+        return df
+
+    def test_publishes_completed_age_and_marriage_year(self):
+        from nsfg.intervals import coarsen
+
+        c = coarsen(self._resp())
+        assert list(c.ager) == [30.0, 30.0]
+        assert c.mardat01.iloc[0] == 1991 and np.isnan(c.mardat01.iloc[1])
+        # rebuilt by the readers' rule: mid-year birth and marriage
+        assert c.cmbirth.iloc[0] == 1200 - 30 * 12 - 6
+        assert c.cmmarrhx.iloc[0] == (1991 - 1900) * 12 + 6
+        assert c.true_agemarry.iloc[0] == pytest.approx((1100 - 835) / 12)
+
+    def test_bounds_contain_the_truth(self):
+        from nsfg.intervals import coarsen
+
+        b = add_bounds(coarsen(self._resp()), cycle_col="coarse_cycle")
+        truth = [b.true_agemarry.iloc[0], b.true_ager.iloc[1]]
+        assert (b.t_lo.to_numpy() <= truth).all() and (truth <= b.t_hi.to_numpy()).all()
+        np.testing.assert_allclose(b.t_hi - b.t_lo, [2.0, 1.0])
+
+
+class TestTriangularAndJoint:
+    """The coarse marriage age is a difference of two uniform dates."""
+
+    def test_triangular_puts_less_weight_near_the_ends(self):
+        b = add_bounds(frame(12, 40, mardat01=2000, married=True, n=20000))
+        t = impute_times(b, np.random.default_rng(0), method="triangular")
+        x = (t - b.t_lo) / (b.t_hi - b.t_lo)
+        # a uniform puts 25% in each outer quarter; the triangle 12.5%
+        assert abs((x < 0.25).mean() - 0.125) < 0.01
+        assert abs((x > 0.75).mean() - 0.125) < 0.01
+
+    def test_joint_draws_stay_consistent(self):
+        from nsfg.intervals import impute_joint
+
+        n = 5000
+        # interviewed June 2000 at 30, so born between June 1969 and June 1970
+        married = frame(12, 30, mardat01=1995, married=True, cmintvw=1206.0, n=n)
+        single = frame(12, 30, cmintvw=1206.0, n=n)
+        df = add_bounds(pd.concat([married, single], ignore_index=True))
+        df["birth_index"] = 70.0
+        t, cohort = impute_joint(df, np.random.default_rng(0))
+        assert (t >= df.t_lo - 1e-9).all() and (t <= df.t_hi + 1e-9).all()
+        assert set(cohort.unique()) == {60.0, 70.0}
+        # the never married are 30 at interview, between 30 and 31
+        assert t[n:].between(30, 31).all()

@@ -11,7 +11,7 @@ Open:
 - Task 22: Read the NSFG through pdt-nsfg — done but for one workaround. `load_nsfg` masks the zeros that pdt-nsfg #8 (`missing_by` on a concept leaking onto its member variables) puts in men's plain TIMESMAR and EVRCHILN. When #8 is fixed: bump the pin, delete the masking, and check the frame hashes.
 
 - Task 23: A Bayesian model of first-marriage rates by cohort — proposed, not started. An RW2 over age for each cohort's log hazard, after OvertonParadox's, with the coarse dates in the likelihood. Design in `planning/bayesian_hazard.md`, revised after one external review.
-- Task 24: Does the uniform imputation of coarse marriage dates bias the published curves? — not started. The coarsening implies a triangular distribution over the two-year interval; test by coarsening cycles 3–9.
+- Task 24: Does the uniform imputation of coarse marriage dates bias the published curves? — measured: little beyond age 19, up to about 1 point (3 standard errors) just before 18, where the real rate steps up. The triangular draw helps by 10–35%; switching the published estimates is pending.
 
 Done:
 
@@ -1122,15 +1122,33 @@ In the planning doc's six stages:
 
 ## Task 24: Does the uniform imputation of coarse marriage dates bias the published curves?
 
-**Status:** Not started (opened 2026-12-02, from the Task 23 review).
+**Status:** Measured (2026-12-02): the bias is small. Whether to switch the published estimates to the triangular draw is Allen's call.
 
-From cycle 10 the public files give the year of first marriage, the integer age at interview and the interview month. `add_bounds` turns these into an interval two years wide for age at marriage (the marriage year minus a one-year window of possible birth dates), and `impute_times` draws uniformly across it. But the difference of a date uniform within a year and a birth date uniform within a one-year window has a triangular distribution over that interval, not a uniform one, so the imputation puts too much weight near the ends. The hazard also changes steeply over two years in the early twenties, which neither distribution accounts for. The bias could be negligible after averaging; it hasn't been measured.
+From cycle 10 the public files give the year of first marriage, the integer age at interview and the interview month. `add_bounds` turns these into an interval two years wide for age at marriage (the marriage year minus a one-year window of possible birth dates), and `impute_times` drew uniformly across it. But the difference of a date uniform within a year and a birth date uniform within a one-year window is triangular over that interval, so the uniform draw puts too much weight near the ends.
 
-The test: cycles 3–9 have month-level dates. Coarsen them by the cycle-10 rules (keep the interview month, integer age and marriage year; drop the rest), run `design_curves` on the coarsened data, and compare with the curves from the real dates, by cohort and age, against the intervals. Then try the fix: draw the birth offset and the marriage month separately, uniformly within their own windows, and take the difference, which gives the triangular distribution. About 21% of coarse respondents also have a reconstructed birth year within a year of a decade boundary, so their cohort is uncertain too; the coarsened run measures that as well.
+### The experiment
+
+`scripts/check_coarsening.py`: cycles 3–9 have month-level dates, so `coarsen` renders them as cycles 10–13 publish them (completed age, marriage year, interview month), and the readers' own `_dates_and_ages` rebuilds the dates and the cohort, exactly as for a real coarse cycle. The curves are then estimated four ways with `design_curves` (40 imputations, seed 17) and compared, on the same respondents, with the curves from the real dates:
+
+- uniform: the published method;
+- triangular: the age at marriage drawn as the sum of two uniforms (`impute_times(..., method="triangular")`);
+- joint: one draw of the birth date sets the age at marriage, the age at interview and the cohort, and a marriage can't follow the interview (`impute_joint`).
+
+Women, 58,488 respondents; men, 24,652. About 2 minutes and 20 seconds.
+
+### Results
+
+- Beyond age 19 the coarsening hardly matters. Every method is within 0.2–0.3 standard errors of the truth on average, and the signed differences average under 0.2 points in every cohort with more than a few hundred respondents.
+- Below 19 every method overstates the share married. For women born in the 1940s–1960s the uniform draw is up to 1.3 points high at 17.75–18, about 3 standard errors. The cause is in the real dates: the rate of first marriage steps up at the 18th birthday (women in cycles 3–9: about 150 a month at 17 years 9–11 months, 313 at 18 years 0 months, then 240–300 a month), and a draw spread over two years can't keep that step. The triangular draw cuts the error at 13–19 by about 30% (mean |z| 1.57 to 1.10 for women, 0.88 to 0.56 for men at 17–19), but doesn't remove it.
+- Averaged over all ages, the triangular draw reduces the error in every cohort, by 10–35% in mean |z|.
+- The joint draw adds nothing measurable over the triangular. The readers put only 2.4% of women and 2.7% of men in the wrong decade of birth, far fewer than the fifth near a decade boundary suggested.
+- Run on the real data, the triangular draw would change the published curves by at most 0.64 points (women born in the 1990s, at 34), and by 0.15 standard errors or less on average in every cohort. The cohorts with no coarse dates move by up to 0.3 points, which is the Monte Carlo noise of the imputation itself.
+
+Implications for Task 23: the step in first-marriage rates at 18, presumably the age of marriage without parental consent, is real and sharp, and an RW2 on the log hazard would smooth across it. Annual bins whose edges fall on integer ages let the rate jump at 18; quarterly bins would need a break there. Coarse dates can't resolve it either way, which the likelihood will have to live with.
 
 ### Scope
 
-- [ ] A coarsening function that reproduces what cycles 10–13 publish, tested on a few respondents by hand
-- [ ] Coarsened against real curves for cycles 3–9, women and men
-- [ ] The triangular draw (birth offset and marriage month drawn separately), and whether it closes the gap
-- [ ] If the difference matters: change `impute_times`, re-run the estimates, and record the change in the published figures
+- [x] A coarsening function that reproduces what cycles 10–13 publish, tested by hand (`coarsen`, `tests/test_intervals.py`)
+- [x] Coarsened against real curves for cycles 3–9, women and men
+- [x] The triangular draw, and the joint draw with cohorts redrawn
+- [ ] Decide whether the published estimates switch to the triangular draw (a small change; its own commit, with the figures re-rendered)
