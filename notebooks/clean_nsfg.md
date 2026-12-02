@@ -710,7 +710,7 @@ value_counts(resp10["marend01"])
 ```
 
 ```{code-cell} ipython3
-resp10["cmdivorcx"].describe()
+resp10["mardis01"].describe()
 ```
 
 ```{code-cell} ipython3
@@ -783,7 +783,7 @@ value_counts(resp11["marend01"])
 ```
 
 ```{code-cell} ipython3
-resp11["cmdivorcx"].describe()
+resp11["mardis01"].describe()
 ```
 
 ```{code-cell} ipython3
@@ -897,7 +897,7 @@ value_counts(resp12["marend01"])
 ```
 
 ```{code-cell} ipython3
-resp12["cmdivorcx"].describe()
+resp12["mardis01"].describe()
 ```
 
 ```{code-cell} ipython3

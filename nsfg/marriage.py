@@ -72,7 +72,8 @@ FEMALE = {
     "mardis01": "MARDIS01",
     "mar1diss": "MAR1DISS",
     # 1982 F21_1CM_H and 1988 F26M1MO_H (decoded), 1995 DIVDATH1, 2002-2013-2015
-    # CMDIVORCX; from 2015-2017 derived from MARDIS01 in read_female
+    # CMDIVORCX; NaN from 2015-2017, which publishes no divorce date (MARDIS01
+    # is the end of the marriage in practice, a different thing; Task 25)
     "cmdivorcx": "first_divorce_date",
     "fmarno": "FMARNO:inap=0",
     "fmarital": "FMARITAL",
@@ -332,7 +333,6 @@ def read_female():
 
     rec = release.isin(RECONSTRUCTED)
     df.loc[rec, "ager"] = df.ageint
-    df.loc[rec, "cmdivorcx"] = ((df.mardis01 - 1900) * 12 + 6).where(df.divorced)
     _dates_and_ages(df, release)
 
     order = df.cycle.sort_values(ascending=False, kind="stable").index
