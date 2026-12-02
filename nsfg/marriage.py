@@ -140,6 +140,9 @@ MALE = {
     "ftfmode": "FTFMODE",
     # EVRCHILN, then BIOKIDS, then NUMBIOKID; a man not asked has none
     "numbiokid": "number_of_biological_children:inap=0",
+    # the earlier of divorce and separation: a century month through
+    # 2013-2015, then a year (pdt-nsfg #10)
+    "mardis01": "MARDIS01",
 }
 
 MALE_BY_RELEASE = {}
