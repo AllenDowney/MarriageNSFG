@@ -161,10 +161,51 @@ The summary table, with cells left blank where the support isn't there:
 | 2010s | | | if supported | |
 | 2020s | if supported | if supported | | |
 
+## Stage 2 results
+
+From `scripts/divorce_support.py` (records from `nsfg.divorce.spells`), 2026-12-02: 24,835 women's and 15,735 men's first marriages from the cycles with an end date, 2002 to 2024–2025. The 1982–1995 cycles wait on pdt-nsfg #11. Dates published as years are put at mid-year for these diagnostics; stage 3 replaces that.
+
+**Censoring depends on age at marriage, as expected.** Of women married in the 1990s, 66% of those who married before 20 are followed for 15 years, against 37% of those who married at 25–29 and 8% of those who married at 30 or over. For the 2000s the shares are 25%, 25% and 12%.
+
+**The early cohorts are also selected at the wedding.** Cycles from 2002 see 1980s marriages only through respondents born in 1958 or later, so that cohort has almost no marriages at 30 or over (0% of women's, 1% of men's), and the 294 women's marriages from the 1970s are 78% under 20. This truncation comes from the age at the interview, not the follow-up, and no weighting or standardization within these data repairs it. The 1970s are dropped; the 1980s wait for the earlier cycles, and until then describe marriages made before 30.
+
+**The bands differ in risk.** Separations and divorces per 100 person-years, pooled over cohorts:
+
+| Married at | 0–2 years, women | 0–2 years, men | 10–15 years, women | 10–15 years, men |
+|---|---|---|---|---|
+| under 20 | 8.3 | 10.9 | 3.6 | 2.5 |
+| 20–24 | 4.3 | 4.7 | 2.7 | 2.7 |
+| 25–29 | 2.4 | 2.7 | 1.8 | 1.7 |
+| 30 and over | 2.2 | 2.8 | 1.9 | 2.0 |
+
+**The risk set drifts toward young marriages.** Among women married in the 1990s, the mean age at marriage of those still at risk is 23.2 at the wedding and at 10 years, 22.5 at 15, 21.6 at 20 and 20.5 at 25; marriages at 30 and over are 6% of the cohort and none of the risk set at 20 years.
+
+**Where it can be measured, the tilt is small.** Each band's own survival gives the mix the risk set would have without censoring. Weighted by the band rates, the observed mix raises the hazard by at most 3% through 10 years and 5% at 15 years for women (2000s). For men it is 1–3%, except 16% at 15 years for the 2000s, which rests on a rate for men married at 30 and over from few events. The tilt can only be measured while every band has marriages at risk. Beyond that, the marriages at 30 and over have gone from the risk set, and a marginal curve describes marriages made before 30 without saying so.
+
+**Reporting rule.** Fixed now, before any curve is drawn: a cell (decade of marriage, band or all, duration) is supported with at least 50 marriages at risk, a Kish effective size of at least 30, and at least 10 PSUs; a standardized curve, only where every band is. The longest supported duration, in years, women / men:
+
+| Married in | Marginal | Four bands | Three bands (under 25, 25–29, 30+) | Two bands under 30 |
+|---|---|---|---|---|
+| 1980s | 27 / 23 | – | – | 16 / 14 |
+| 1990s | 27 / 25 | 11 / 11 | 11 / 11 | 20 / 19 |
+| 2000s | 22 / 21 | 16 / 12 | 16 / 16 | 21 / 20 |
+| 2010s | 14 / 14 | 9 / 2 | 12 / 12 | 13 / 12 |
+| 2020s | 4 / 4 | – | 3 / 2 | 3 / 2 |
+
+Four bands fail early because marriages before 20 have become rare: 82 men's in the 2010s. Merging them into "under 25" costs little, since the rate for the merged band is dominated by 20–24.
+
+**What this sets for the estimates (proposed):**
+
+- Standardize over the two bands under 30 (under 25, 25–29), with the pooled distribution of those bands as the reference. It's the comparison across cohorts that the data support over the longest range, 13–21 years for the 1980s to 2010s; its label says it describes marriages made before 30.
+- Report three-band standardized curves (adding 30 and over) to their shorter range, 11–16 years.
+- Report each marginal curve only to the duration where the tilt is measurable and under 5%: for women about 10 years for the 1990s and 2010s and 15 for the 2000s; for men 10 for the 1990s and 2000s and 5 for the 2010s. Beyond that the under-30 curves take over, rather than a marginal curve whose population has changed.
+- Age-specific curves by band, each to its own range.
+- The 2020s: 2–4 years, enough for early dissolution.
+
 ## Plan
 
 1. **Data semantics and availability.** pdt-nsfg #9 and #10 (fixed, data-2026-12-02); stop filling `cmdivorcx` from MARDIS01 (done, 2026-12-02); the separation and widowhood definitions (findings 6, 7 and 10); men's and women's end codes compared (finding 8); feasibility checks (finding 9); the availability matrix (`scripts/divorce_availability.py`). Left: the end date for 1982–1995 and the categorical MAR1DISS (pdt-nsfg #11), men's 2002 end type (#12), then `mardis01` filled for 1982–1995 in its own commit with the hash comparison.
-2. **Selection and support.** The age-at-marriage composition of the risk sets by duration, marriage cohort and cycle, and the support measures. Deliverable: the diagnostics that set the estimation and reporting strategy.
+2. **Selection and support.** The age-at-marriage composition of the risk sets by duration, marriage cohort and cycle, and the support measures. Deliverable: the diagnostics that set the estimation and reporting strategy. Done for 2002 on, 2026-12-02 ([Stage 2 results](#stage-2-results)); to rerun with the 1982–1995 cycles (#11) and after stage 3's date imputation.
 3. **Date imputation.** Joint constrained draws in `nsfg/intervals.py`, tested on the cases above, and the coarsening experiment against the alternatives.
 4. **Competing risks.** Weighted Aalen–Johansen with design-based variance in `nsfg/design.py`, tested on constant hazards, against `survfit`, and against replicate-weight or jackknife variances; compared with censored Kaplan-Meier.
 5. **Estimates.** Marginal, age-specific and age-standardized cumulative incidence by decade of marriage, women and men, with the support limits; `scripts/estimate_divorce.py`, figures in `figures/`, and `notebooks/divorce.md` replacing the archived notebook, which stays as a record. The first result that could be published.
@@ -175,7 +216,7 @@ The comparison with 2017, if done, changes one thing at a time, so each change c
 ## Questions
 
 - When a couple separated more than once before the marriage ended, which separation does the date record? (Finding 10.)
-- How large is the age-limit selection in practice, and how much of the reporting range survives standardization?
+- Does the tilt stay small once the 1982–1995 cycles add older marriages to the early cohorts, and once stage 3 replaces mid-year dates?
 
 ## Relation to other tasks
 
@@ -195,3 +236,5 @@ Revised 2026-12-02 after one external review. The main changes:
 - Reporting rests on support measures, with a two-year column added; the comparison with 2017 changes one thing at a time.
 
 Stage 1, the same day, corrected two findings: there is a date for the end of the marriage, widowhood included, in every cycle (NCHS's DISFIRST and MARDIS01), and women's MAR1DISS continues from 2015 in categories. It added the universe change in `first_separation_date`, men's 2002 end type, the feasibility counts and what MARDIS01 does with reconciliation.
+
+Stage 2, the same day, measured the selection from 2002 on and fixed the reporting rule; the age-limit question moved from Questions to [Stage 2 results](#stage-2-results).
