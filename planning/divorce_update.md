@@ -194,7 +194,7 @@ From `scripts/divorce_support.py` (records from `nsfg.divorce.spells`), 2026-12-
 
 Four bands fail early because marriages before 20 have become rare: 82 men's in the 2010s. Merging them into "under 25" costs little, since the rate for the merged band is dominated by 20–24.
 
-**What this sets for the estimates (proposed):**
+**What this sets for the estimates (adopted 2026-12-02):**
 
 - Standardize over the two bands under 30 (under 25, 25–29), with the pooled distribution of those bands as the reference. It's the comparison across cohorts that the data support over the longest range, 13–21 years for the 1980s to 2010s; its label says it describes marriages made before 30.
 - Report three-band standardized curves (adding 30 and over) to their shorter range, 11–16 years.
