@@ -56,3 +56,6 @@ nsfg.egg-info
 
 # Jupyter Book build output
 jb/_build/
+
+# Drafts of social-media posts for the blog posts in jb/, kept local
+jb/social/
