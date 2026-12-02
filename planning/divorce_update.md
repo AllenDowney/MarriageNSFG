@@ -163,7 +163,7 @@ The summary table, with cells left blank where the support isn't there:
 
 ## Plan
 
-1. **Data semantics and availability.** pdt-nsfg #9 and #10 (fixed, data-2026-12-02); stop filling `cmdivorcx` from MARDIS01 (done, 2026-12-02); the separation and widowhood definitions (findings 6, 7 and 10); men's and women's end codes compared (finding 8); feasibility checks (finding 9); the availability matrix (`scripts/divorce_availability.py`). Left: the end date for 1982–1995, men's 2002 end type and the categorical MAR1DISS from pdt-nsfg, then `mardis01` filled for 1982–1995 in its own commit with the hash comparison.
+1. **Data semantics and availability.** pdt-nsfg #9 and #10 (fixed, data-2026-12-02); stop filling `cmdivorcx` from MARDIS01 (done, 2026-12-02); the separation and widowhood definitions (findings 6, 7 and 10); men's and women's end codes compared (finding 8); feasibility checks (finding 9); the availability matrix (`scripts/divorce_availability.py`). Left: the end date for 1982–1995 and the categorical MAR1DISS (pdt-nsfg #11), men's 2002 end type (#12), then `mardis01` filled for 1982–1995 in its own commit with the hash comparison.
 2. **Selection and support.** The age-at-marriage composition of the risk sets by duration, marriage cohort and cycle, and the support measures. Deliverable: the diagnostics that set the estimation and reporting strategy.
 3. **Date imputation.** Joint constrained draws in `nsfg/intervals.py`, tested on the cases above, and the coarsening experiment against the alternatives.
 4. **Competing risks.** Weighted Aalen–Johansen with design-based variance in `nsfg/design.py`, tested on constant hazards, against `survfit`, and against replicate-weight or jackknife variances; compared with censored Kaplan-Meier.

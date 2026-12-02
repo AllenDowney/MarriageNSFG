@@ -10,7 +10,7 @@ Open:
 
 - Task 22: Read the NSFG through pdt-nsfg — done but for one workaround. `load_nsfg` masks the zeros that pdt-nsfg #8 (`missing_by` on a concept leaking onto its member variables) puts in men's plain TIMESMAR and EVRCHILN. When #8 is fixed: bump the pin, delete the masking, and check the frame hashes.
 - Task 23: A Bayesian model of first-marriage rates by cohort — proposed, not started. An RW2 over age for each cohort's log hazard, after OvertonParadox's, with the coarse dates in the likelihood. Design in `planning/bayesian_hazard.md`, revised after one external review.
-- Task 25: Update the divorce analysis — stage 1 (data) mostly done; the rest waits on a pdt-nsfg request for the 1982–1995 end dates and men's 2002 end type. Divorce adds selection by the survey's age limits and competing risks (widowhood) to what the marriage analysis does. Design in `planning/divorce_update.md`.
+- Task 25: Update the divorce analysis — stage 1 (data) mostly done; the rest waits on pdt-nsfg #11 (1982–1995 end dates) and #12 (men's 2002 end type). Divorce adds selection by the survey's age limits and competing risks (widowhood) to what the marriage analysis does. Design in `planning/divorce_update.md`.
 
 Done:
 
@@ -1176,7 +1176,7 @@ The external review moved two problems to the center: selection by the survey's 
 
 In the planning doc's six stages:
 
-- [ ] 1. Data semantics and availability: pdt-nsfg #9 and #10 (done, data-2026-12-02); stop filling `cmdivorcx` from MARDIS01 (done, 7813905); separation and widowhood definitions, end codes compared, feasibility (done, findings 6–10 in the plan); availability matrix (`scripts/divorce_availability.py`). Left: from pdt-nsfg, the 1982–1995 end dates, men's 2002 MAREND1 and MAR1DISS, women's categorical MAR1DISS; `first_separation_date`'s universe change to report; then `mardis01` for 1982–1995 in its own commit
+- [ ] 1. Data semantics and availability: pdt-nsfg #9 and #10 (done, data-2026-12-02); stop filling `cmdivorcx` from MARDIS01 (done, 7813905); separation and widowhood definitions, end codes compared, feasibility (done, findings 6–10 in the plan); availability matrix (`scripts/divorce_availability.py`). Left: from pdt-nsfg, the 1982–1995 end dates, women's categorical MAR1DISS and `first_separation_date`'s universe (#11), men's 2002 MAREND1 and MAR1DISS (#12); then `mardis01` for 1982–1995 in its own commit
 - [ ] 2. Selection and support: age at marriage in the risk sets by duration, marriage cohort and cycle; support measures
 - [ ] 3. Joint constrained date imputation in `nsfg/intervals.py`, and the coarsening experiment against midpoint, uniform and triangular draws
 - [ ] 4. Weighted Aalen–Johansen with design-based variance in `nsfg/design.py`, with its tests
