@@ -10,6 +10,7 @@ Open:
 
 - Task 22: Read the NSFG through pdt-nsfg — done but for one workaround. `load_nsfg` masks the zeros that pdt-nsfg #8 (`missing_by` on a concept leaking onto its member variables) puts in men's plain TIMESMAR and EVRCHILN. When #8 is fixed: bump the pin, delete the masking, and check the frame hashes.
 - Task 23: A Bayesian model of first-marriage rates by cohort — proposed, not started. An RW2 over age for each cohort's log hazard, after OvertonParadox's, with the coarse dates in the likelihood. Design in `planning/bayesian_hazard.md`, revised after one external review.
+- Task 25: Update the divorce analysis — planned, not started. The 2017 notebook is archived and no longer runs; bring it to the marriage analysis's methods and data (every cycle, design-based intervals, coarse dates). The review found two problems in the current extracts: men's `mar1diss` mixes months and category codes, and women's `cmdivorcx` changes meaning at cycle 10. Design in `planning/divorce_update.md`.
 
 Done:
 
@@ -1153,3 +1154,29 @@ Implications for Task 23: the step in first-marriage rates at 18, presumably the
 - [x] Switch the published estimates to the triangular draw: `design_curves` defaults to `impute="triangular"`, which applies only to the rows `add_bounds` marks `triangular` (coarse marriage ages), so first births are unchanged
 
 The switch moved the published curves by 0.03 points on average and at most 0.64 (women born in the 1990s, at 34.25). At the ages the blog post quotes: women born in the 1990s, 62.5% (58.4–66.6) married by 35 becomes 61.9% (58.1–65.7); men born in the 1990s, 57.3% (52.8–61.8) by 34 becomes 57.6% (53.0–62.3); women born in the 2000s, 7.5% by 22 becomes 7.4%; men born in the 2000s, 6.1% by 23 becomes 6.2%; women born in the 1980s at 22, 17.52% becomes 17.49%. The figures in `figures/` are re-rendered. The blog post (`jb/marriage_2024_2025.md`) stays as published, a snapshot of the 2026-12-01 estimates, with its frozen figures in `jb/figs/` (Allen, 2026-12-02); its numbers are the old ones above.
+
+---
+
+## Task 25: Update the divorce analysis
+
+**Status:** Planned (2026-12-02), not started. Design in `planning/divorce_update.md`.
+
+The divorce analysis was written in January 2017 (600babe, 88ddc48) and archived in Task 1 as `notebooks/archive/divorce.md`. It used women from 2002–2017 and men from 2006–2015, MAR1DISS as the duration, legal divorce as the event, and the old resampling estimator with propensity matching on age at marriage. Its helpers have since been removed, so it doesn't run, and its results weren't kept.
+
+The update brings it to what the marriage analysis does now: every cycle from 1982 (women) and 2002 (men), weighted estimates with design-based intervals, interval-censored coarse dates with the triangular draw, and a stopping rule.
+
+The review found problems in the current extracts, independent of the update:
+
+- Men's `mar1diss` is months through 2013–2015 and a five-category code (0–12, 13–24, 25–36, 37–48 months, more than 4 years) from 2015–2017, under one name. Nothing uses it yet, but the extracts carry it.
+- Women's `cmdivorcx` is the legal divorce date through cycle 9 and, from cycle 10, NCHS's MARDIS01: the earlier of divorce and the end of living together.
+- pdt-nsfg has no men's MARDIS01, although NCHS's 2022–2023 male codebook does.
+
+### Scope
+
+- [ ] Decide the event (end of the marriage in practice: separation or divorce), the treatment of widowhood, and the grouping (decade of marriage, within bands of age at marriage)
+- [ ] Data: a first-marriage end date for every cycle; men's MARDIS01; fix men's `mar1diss` and settle what `cmdivorcx` means; pdt-nsfg issues; validators; its own commit with the hash comparison
+- [ ] `add_dissolution_bounds`: month-level durations, two-year triangular intervals from cycle 10, intersected with men's MAR1DISS category
+- [ ] Estimates with `design_curves` by decade of marriage; Aalen–Johansen if cumulative incidence is chosen
+- [ ] Coarsening check on 2002–2013, as in Task 24
+- [ ] `scripts/estimate_divorce.py`, figures, and `notebooks/divorce.md`
+- [ ] Optional: re-derive the 2017 definitions with the new estimator, to separate the effect of the data from the method
