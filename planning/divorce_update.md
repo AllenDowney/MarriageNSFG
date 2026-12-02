@@ -52,11 +52,11 @@ When the first marriage ended, by cycle:
 
 These affect the extracts now, whether or not the update goes ahead.
 
-1. **Men's `mar1diss` mixes units.** From 2015–2017, NCHS publishes men's MAR1DISS in five categories (1 = 0–12 months, 2 = 13–24, 3 = 25–36, 4 = 37–48, 5 = more than 4 years), under the same name as the month count in earlier releases. pdt-nsfg harmonizes it by name, so `MaleMarriageData.mar1diss` holds months for 2006–2015 and category codes 1–5 for 2015–2025. Nothing in the notebooks uses it, but anyone reading the extracts would. It needs a fix in `read_male` (months where months are published, the category in a separate column), and a pdt-nsfg issue: the variable changes its unit across releases, and its metadata calls it continuous throughout.
+1. **Men's `mar1diss` mixes units.** From 2015–2017, NCHS publishes men's MAR1DISS in five categories (1 = 0–12 months, 2 = 13–24, 3 = 25–36, 4 = 37–48, 5 = more than 4 years), under the same name as the month count in earlier releases. pdt-nsfg harmonizes it by name, so `MaleMarriageData.mar1diss` holds months for 2006–2015 and category codes 1–5 for 2015–2025. Nothing in the notebooks uses it, but anyone reading the extracts would. It needs a fix in `read_male` (months where months are published, the category in a separate column), and is filed as pdt-nsfg #9: the variable changes its unit across releases, and its metadata calls it continuous throughout.
 2. **Women's `cmdivorcx` changes meaning at cycle 10.** For cycles 3–9 it is the legal divorce date (`first_divorce_date`). For cycles 10–13, `read_female` fills it from MARDIS01, which NCHS defines as the earlier of the divorce and the date the couple stopped living together. Most divorces follow a separation, so the coarse cycles' "divorce date" is usually a separation date. The column should either be renamed for what it is or kept to legal divorce dates only.
 3. **MAR1DISS measures time to the de facto end.** NCHS computes MAR1DISS from MARDIS01, so in the 2017 analysis a divorced woman's duration ran to the earlier of separation and divorce, while a woman separated but not divorced was censored at her separation. The event and the time measured different things, and separations that hadn't yet become divorces were treated as intact marriages.
 4. **Women lose MAR1DISS from 2015.** It isn't in the female files from 2015–2017 on. The duration has to come from the marriage and dissolution dates, which are years in those cycles.
-5. **pdt-nsfg has no men's MARDIS01.** NCHS's 2022–2023 male codebook has it (year of dissolution of the first marriage, 416 men), but pdt-nsfg's metadata lists it in no male release. Without it, men's dissolution timing from 2015 is only the MAR1DISS category, which can't tell 5 years from 25. Whether the 2015–2017 and 2017–2019 male files have it needs checking against their codebooks; then a pdt-nsfg issue.
+5. **pdt-nsfg has no men's MARDIS01.** NCHS's 2022–2023 male codebook has it (year of dissolution of the first marriage, 416 men), but pdt-nsfg's metadata lists it in no male release. Without it, men's dissolution timing from 2015 is only the MAR1DISS category, which can't tell 5 years from 25. Filed as pdt-nsfg #10; whether the 2015–2017, 2017–2019 and 2024–2025 male files have it too is part of that issue.
 
 ## Decisions
 
@@ -72,7 +72,7 @@ These shape everything after them, and should be settled first.
 1. **Data.**
    - Get men's MARDIS01 into pdt-nsfg (finding 5) and read it; for men in 2002–2013, use CMDIVW and MAR1DISS, and check what 2002 provides for separations.
    - Build a first-marriage end date for every cycle: the earlier of `first_divorce_date` and `first_separation_date` for 1982–1995, MARDIS01 from 2002, with widowhood identified by MAREND01. pdt-nsfg's concepts may already cover some of this; if not, ask for one, as Task 22 did.
-   - Fix men's `mar1diss` (finding 1), and file the pdt-nsfg issues for findings 1 and 5. Decide what `cmdivorcx` should mean (finding 2).
+   - Fix men's `mar1diss` (finding 1); follow pdt-nsfg #9 and #10 (findings 1 and 5). Decide what `cmdivorcx` should mean (finding 2).
    - Feasibility checks: a dissolution after the marriage and no later than the interview, durations within the age range.
    - Validate counts of divorced, separated and widowed first marriages by cycle against NCHS's published tables where they exist.
    - This step changes the extracts, so it gets its own commit with the hash comparison.

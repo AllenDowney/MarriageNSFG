@@ -1167,9 +1167,9 @@ The update brings it to what the marriage analysis does now: every cycle from 19
 
 The review found problems in the current extracts, independent of the update:
 
-- Men's `mar1diss` is months through 2013–2015 and a five-category code (0–12, 13–24, 25–36, 37–48 months, more than 4 years) from 2015–2017, under one name. Nothing uses it yet, but the extracts carry it.
+- Men's `mar1diss` is months through 2013–2015 and a five-category code (0–12, 13–24, 25–36, 37–48 months, more than 4 years) from 2015–2017, under one name (pdt-nsfg #9). Nothing uses it yet, but the extracts carry it.
 - Women's `cmdivorcx` is the legal divorce date through cycle 9 and, from cycle 10, NCHS's MARDIS01: the earlier of divorce and the end of living together.
-- pdt-nsfg has no men's MARDIS01, although NCHS's 2022–2023 male codebook does.
+- pdt-nsfg has no men's MARDIS01, although NCHS's 2022–2023 male codebook does (pdt-nsfg #10).
 
 ### Scope
 
