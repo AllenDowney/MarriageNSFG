@@ -1,28 +1,37 @@
-# Separation and Divorce After First Marriage
+# Recent Marriages Are More Stable
 
-% TODO: link the 2017 post on divorce
+First marriages in the 2010s are more stable than marriages in recent decades, taking into account age at first marriage.
 
-In 2017 I used the National Survey of Family Growth (NSFG) to estimate how many first marriages end in divorce, and how that has changed over time. I've now redone that analysis with all eleven surveys, from 1982 to 2024–2025, using the same pipeline as the [recent update on marriage](marriage_2024_2025.md). The data cover women's first marriages from the 1960s to the 2020s, and men's from the 1980s, because the NSFG started interviewing men in 2002.
+* Among women married in the 2010s, before age 30, the percentage whose first marriage ended in separation or divorce within 10 years was about 26%. That's lower than the rates for marriages in the 1980s, 1990s, and 2000s, which were 36%, 35%, and 34%.
 
-Among women married before 30, the percentage whose first marriage ended in separation or divorce within 10 years rose from 26% for marriages in the 1960s to about 35% for marriages in the 1980s, stayed there through the 2000s, and fell to 26% for marriages in the 2010s. For men, it fell from 34% for marriages in the 1980s to 24% in the 2010s.
+* Among men married in the 2010s, before age 30, the divorce rate within 10 years was about 24%. That's lower than the rates for marriages in the 1980s, 1990s, and 2000s, which were 34%, 33%, and 29%.
 
-## What is measured
+These results come from the National Survey of Family Growth (NSFG). The National Center for Health Statistics (NCHS) has run it eleven times since 1982, each round with a new sample of people. The latest round, from 2024–2025, is now available. 
+In [this previous article](https://www.allendowney.com/blog/2026/12/01/still-marrying-later-update-with-new-data/), I used it to report recent marriage patterns.
+
+The NSFG asks whether each respondent's first marriage has ended, when, and how. For women, the data go back to marriages in the 1960s. For men they start in the 1980s, because the NSFG began interviewing men in 2002.
+
+## Divorce rates
 
 The quantity I estimate is the percentage of first marriages that ended in separation or divorce by a given number of years after the wedding, for marriages that began in each decade.
 
-The end of a marriage is the date the couple stopped living together, or the date of the divorce if that came first. NCHS publishes that date in every survey, and it is a better measure of when a marriage ended than the date of the legal divorce, which often comes a year or more later, and sometimes never. A separation followed by a reconciliation doesn't count; the survey asks for the date only if the marriage is no longer intact.
+The end of a marriage is the date the couple stopped living together, or the date of the divorce if that came first. 
 
-Some marriages end when a spouse dies. Those are counted separately, as a competing outcome, rather than treated as if the marriage might still have ended in divorce. At the ages the NSFG covers, widowhood is rare, so this makes very little difference.
+NCHS publishes that date in every round. It is a better measure of when a marriage ended than the date of the legal divorce, which often comes a year or more later, if at all.
 
-## Comparing like with like
+A separation followed by a reconciliation doesn't count; the survey reports a separation date only if the marriage is no longer intact.
+
+Some marriages end when a spouse dies. Those are counted separately, as a competing outcome, rather than treated as if the marriage might still have ended in divorce. At the ages the NSFG covers, widowhood is rare, so this modeling choice makes very little difference.
+
+## Controlling for age
 
 Two things make it hard to compare marriages from different decades.
 
-First, people who marry young are more likely to divorce. Among women who married before 20 in the 1990s, 49% had separated or divorced within 10 years; among those who married at 25–29, it was 24%. And age at first marriage has gone up a lot: of women's first marriages in the 1970s, 48% were before age 20; in the 2010s, 6%. So a decline in divorce could reflect older brides rather than more durable marriages.
+First, people who marry young are more likely to divorce. Among women who married before 20 in the 1990s, 49% had separated or divorced within 10 years; among those who married at 25–29, it was 24%. And age at first marriage has gone up a lot: of women's first marriages in the 1970s, 48% were before age 20; in the 2010s, only 6%. So a decline in divorce could reflect later marriages rather than more durable marriages.
 
-Second, the NSFG interviews people only up to age 44 (49 since 2015). A marriage can be followed for 20 years only if it began by age 24 (29 in the surveys since 2015), so the longer the duration, the more the data are made up of people who married young. Without some care, the estimates at long durations are biased upward.
+Second, the NSFG interviews people only up to age 44 (49 since 2015). A marriage can be followed for 20 years only if it began by age 24 (29 in the rounds since 2015), so the longer the duration, the more the data are made up of people who married young. Without some care, the estimates at long durations are biased upward.
 
-To deal with both, the main figures are standardized: they show what the percentages would be if every decade had the same mix of ages at marriage, under 25 and 25–29. Marriages at 30 and older are left out of this comparison because the survey's age limit means they can't be followed long enough. Each curve stops where the data run out.
+To deal with both, the following figures are standardized: they show what the percentages would be if every decade had the same mix of ages at marriage, under 25 and 25–29. Marriages at 30 and older are left out of this comparison because the survey's age limit means they can't be followed long enough. Each curve stops where the data run out.
 
 ## Results
 
@@ -44,26 +53,17 @@ Within groups by age at marriage, the trends go in different directions. For wom
 
 So the women who still marry young face higher risks than they used to, but there are far fewer of them. And among women who marry in their late twenties, who are now the largest group, marriages have become more stable.
 
-## All first marriages
-
-![Women: all first marriages ended in separation or divorce](figs/divorce_marginal_female.png)
-
-Without standardizing, the decline is steeper, because it combines more durable marriages with the shift to older ages at marriage. Among all women's first marriages, the percentage ended by 10 years was 36% for marriages in the 1980s, 34% in the 1990s, 31% in the 2000s and 23% in the 2010s. These curves stop at 10 or 15 years, because beyond that the selection by the survey's age limit can't be corrected.
-
 ## Caveats
 
-The surveys don't always agree. When I estimate the same quantity from each survey separately, the differences are sometimes larger than sampling error can explain. For example, the 2011–2015 surveys give women's marriages from the 1990s and 2000s higher estimates than the surveys before and after. The intervals in the figures don't include this variation, so where it matters they are too narrow.
+The rounds of the NSFG don't always agree. 
+When we estimate the same quantity from each round separately, the differences are sometimes larger than sampling error can explain. For example, the rounds from 2011–2015 give women's marriages from the 1990s and 2000s higher estimates than the rounds before and after.
 
-This matters most for the 2010s, because the only surveys that follow those marriages for 10 years are the two most recent ones, 2022–2023 and 2024–2025. A fairer comparison uses only those two surveys for both decades. By that comparison, the percentage ended by 10 years went from 29% for marriages in the 2000s to 24% in the 2010s for women, and from 28% to 22% for men. The decline is still there, but for women it is about 5 points rather than 8.
+This matters most for the 2010s, because the only rounds that follow those marriages for 10 years are the two most recent ones, 2022–2023 and 2024–2025. A fairer comparison uses only those two rounds for both decades. By that comparison, the percentage ended by 10 years went from 29% for marriages in the 2000s to 24% in the 2010s for women, and from 28% to 22% for men. The decline is still there, but for women it is about 5 points rather than 8.
 
-Since 2015, the surveys report dates in whole years, so the timing of recent marriages and separations is known only to within a year or so. The estimates account for that by repeatedly drawing plausible dates, consistent with everything else each respondent reported, and the uncertainty is included in the intervals. When I applied the same method to earlier surveys, where the exact months are known, it recovered the real estimates with errors of a few tenths of a percentage point.
+Since 2015, the NSFG reports dates in whole years, so the timing of recent marriages and separations is known only to within a year or so. The estimates account for that by repeatedly drawing plausible dates, consistent with everything else reported by the same respondent. The intervals include the uncertainty this adds. When I applied the same method to earlier rounds, where the exact months are known, it recovered the real estimates with errors of a few tenths of a percentage point.
 
-Finally, these are retrospective reports from people who were alive, in the household population, and under the age limit at the time of the survey.
+Finally, these are retrospective reports from people who were alive, in the household population, and under the age limit at the time they were interviewed.
 
-## What changed since 2017
+---
 
-Several things changed since the 2017 analysis, and I changed them one at a time to see how much each mattered. The biggest change is the definition of the event. The 2017 analysis counted legal divorce only, so a couple who had separated but not yet divorced dropped out of the calculation at the separation, as if their outcome were unknown. That understated the end of marriages by up to 9 percentage points for the youngest cohorts, whose separations had not yet become divorces. For comparison with research that uses legal divorce, the percentage legally divorced by 10 years is 4 to 7 points lower than the percentage separated or divorced, with the same trends over time.
-
-The other changes are the ones described above: treating widowhood as a competing outcome (which makes almost no difference), using all eleven surveys instead of five, grouping by decade of marriage instead of decade of birth, standardizing for age at marriage, and computing intervals that account for the survey design.
-
-The analysis, data processing, and figures are in the [MarriageNSFG repository](https://github.com/AllenDowney/MarriageNSFG). The data come from [pdt-nsfg](https://github.com/AllenDowney/pdt-nsfg), part of the [Public Data Toolkit](https://github.com/AllenDowney/PublicDataToolkit).
+The data processing and analysis for this report are in the [MarriageNSFG repository](https://github.com/AllenDowney/MarriageNSFG). The data come from [pdt-nsfg](https://github.com/AllenDowney/pdt-nsfg), part of the [Public Data Toolkit](https://github.com/AllenDowney/PublicDataToolkit).
