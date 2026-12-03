@@ -10,7 +10,7 @@ help:
 	@echo "  make clean        remove _build"
 
 build:
-	BASE_URL=/MarriageNSFG/ jupyter book build --html
+	BASE_URL=/MarriageNSFG jupyter book build --html
 	touch _build/html/.nojekyll
 
 build-local:
