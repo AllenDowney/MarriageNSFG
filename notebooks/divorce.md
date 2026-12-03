@@ -132,3 +132,13 @@ for sex, who in SEXES.items():
 ```
 
 Widowhood is rare at these ages, so the difference is a fraction of the standard error; the competing-risk estimate is kept because it is the quantity the figures describe.
+
+## Checks
+
+From `scripts/divorce_secondary.py`; the tables are in `planning/divorce_update.md` (Stage 6 results).
+
+- **Legal divorce.** Where the surveys have a divorce date (to 2013–2015), legal divorce runs 4–7 points below separation or divorce at 10 years, from the lag between the two and from separations that don't end in divorce. The trends across decades are the same.
+- **Birth cohorts and half-decades.** The same rise and decline. By half-decade, the women's drop falls between marriages of 2005–09 (34% by 10 years) and 2010–14 (27%).
+- **Reference mix.** Other mixes of age at marriage move the standardized level by up to 4–5 points but not the ordering of decades.
+- **Agreement between surveys.** The survey cycles disagree beyond sampling error for 1990s marriages, and the 2011–2015 cycles give women's 1990s and 2000s marriages higher estimates than the cycles before and after. The 2010s are seen at 10 years only in the 2022–2025 cycles, so the fair comparison is within them: by 10 years, women's marriages of the 2000s 29% and of the 2010s 24%, men's 28% and 22%. The decline holds, at 5–6 points rather than the 8 in the pooled figures. The intervals above don't include this between-survey variation.
+- **The 2017 analysis.** Its largest difference from this one is the event: it counted legal divorce only, censoring separations, which understates dissolution by up to 9 points for the youngest cohorts.

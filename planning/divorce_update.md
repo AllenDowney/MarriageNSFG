@@ -277,6 +277,43 @@ Built 2026-12-03 on data-2026-12-02.1: 41,480 women's first marriages from 1982 
 
 Not done: the June heaping of 1982 and 1988 dates with an unknown month (decoded to June by pdt-nsfg, as in #6), which heaps durations at whole years for those records; no step of that size shows in the curves.
 
+## Stage 6 results
+
+`scripts/divorce_secondary.py`, 2026-12-03, 20 imputations where the dates are coarse. Cells with fewer than 50 marriages at risk are blank: a simpler rule than stage 5's, for checks rather than results. `nsfg.divorce.over_imputations` now holds the Rubin's-rules loop that `incidence_curves` used, so any estimator can run over imputations (checked identical on the published estimates); spells gain `how` (NCHS's end type) and `birth_decade`.
+
+**Legal divorce** (cycles to 2013–2015, which have a divorce date). A separated, not divorced, marriage counts as intact until the interview; widowhood competes. Not every divorced respondent has a divorce date (women 59% in 1995 and 79% in 2002, 95–98% otherwise; men 83–88%), so a missing date is drawn as the end in practice plus a lag sampled from the observed lags (median 9 months for women, 8 for men), redrawn on each imputation. At 10 years, all first marriages, percent:
+
+| Married in | Women, separation or divorce | Women, legal divorce | Men, separation or divorce | Men, legal divorce |
+|---|---|---|---|---|
+| 1960s | 27.8 | 23.5 | | |
+| 1970s | 34.7 | 30.8 | | |
+| 1980s | 35.6 | 30.7 | 38.0 | 34.3 |
+| 1990s | 32.9 | 27.4 | 31.0 | 26.2 |
+| 2000s | 32.9 | 26.4 | 26.9 | 23.2 |
+
+Legal divorce runs 4–7 points lower at 10 years and 4–8 at 5, from the lag between separation and divorce and from separations not (or not yet) ending in divorce. The trends across decades are the same.
+
+**Birth cohorts.** Standardized under 30, at 10 years: women born in the 1940s 24.7%, 1950s 31.9%, 1960s 36.5%, 1970s 34.4%, 1980s 33.9%; men born in the 1960s 34.6%, 1970s 31.0%, 1980s 28.0%. The same rise and decline as by decade of marriage, shifted by the typical age at marriage. Birth cohorts are selected more severely by the age limits (the youngest are seen only for those who married young), which is why they stay secondary.
+
+**Marriage year within the decade.** Standardized under 30, at 10 years, by half-decade of marriage: women 1965–69 28.3%, 1970–74 31.9%, 1975–79 33.4%, 1980–84 34.1%, 1985–89 37.2%, 1990–94 35.0%, 1995–99 34.3%, 2000–04 34.2%, 2005–09 34.2%, 2010–14 26.6%; men 1985–89 34.1%, 1990–94 33.3%, 1995–99 32.5%, 2000–04 28.4%, 2005–09 30.2%, 2010–14 24.4%. Decades hide little within them, except that the women's drop falls entirely between the 2005–09 and 2010–14 marriages.
+
+**Reference mix.** The under-30 estimate at 10 years with the pooled mix, the oldest decade's (97% of women's marriages under 25 in the 1960s; men's 83% in the 1980s), the 2010s' (51%; men 41%), and an even mix. The level moves by up to 4 points for women and 5 for men; the ordering of decades doesn't.
+
+**Pooling across surveys.** The under-30 estimate from each survey cycle alone, against the pooled one, with Cochran's Q for agreement within sampling error. The cycles disagree for 1990s marriages: women at 5 years (Q = 11.9 on 5 df, p = 0.04) and 10 years (Q = 16.5 on 4 df, p = 0.002; spread between cycles 4.4 points against a typical standard error of 2.2), and men at 5 years (p = 0.003). Grouping the cycles shows where: the 2011–2015 cycles give women's 1990s and 2000s marriages about 37–38% at 10 years, against 30–33% from the cycles before and after. The pooled intervals don't carry this between-survey variation; for women's 1990s marriages they are too narrow by a factor of about 2 (the square root of Q over its degrees of freedom).
+
+It matters most for the 2010s, whose 10-year estimate comes only from the 2022–2025 cycles. Compared within the same cycles, under 30 at 10 years: women 28.8% for 2000s marriages and 23.7% for 2010s (2022–2025 cycles); men 27.9% and 21.8%. At 5 years: women 18.9% and 15.8% (2022–2025), 18.9% and 17.2% (2015–2019); men 17.4% and 14.3%, 20.1% and 16.1%. So the decline for the 2010s holds within the same surveys, at about 5–6 points at 10 years, against 8 in the pooled estimates.
+
+**The comparison with 2017**, one change at a time, by decade of birth and then of marriage, at 10 years, percent:
+
+| Step | Women born 1950s | 1960s | 1970s | 1980s | Men born 1960s | 1970s | 1980s |
+|---|---|---|---|---|---|---|---|
+| 0: the 2017 choices (cycles to 2015–2017 for women, 2006–2015 for men; legal divorce, with separation and widowhood censored at the end date; 1 − KM) | 30.1 | 31.8 | 29.4 | 30.0 | 29.3 | 25.4 | 21.4 |
+| 1: separation counted as an end | 31.6 | 33.8 | 32.9 | 39.2 | 31.3 | 28.7 | 29.7 |
+| 2: widowhood as a competing risk | 31.4 | 33.6 | 32.7 | 39.0 | 31.3 | 28.6 | 29.7 |
+| 3: all cycles (women from 1982, men from 2002, to 2024–2025) | 32.9 | 35.5 | 32.4 | 31.4 | 33.6 | 28.8 | 26.9 |
+
+Then by decade of marriage (step 4) and standardized under 30 (step 5), the published estimates. Counting separation is the largest change, 1.5 to 9 points, largest for the youngest cohorts, whose separations hadn't yet become divorces. Widowhood changes almost nothing. Adding cycles moves the 1980s-born down by 8 points (women) and 3 (men): the cycles to 2017 saw that cohort's marriages only for those who married young, the selection that led to decades of marriage and standardization.
+
 ## Plan
 
 1. **Data semantics and availability.** Done 2026-12-03. pdt-nsfg #9 and #10 (data-2026-12-02), #11 and #12 (data-2026-12-02.1); `cmdivorcx` no longer filled from MARDIS01; the separation and widowhood definitions (findings 6, 7 and 10); end codes compared (finding 8); feasibility (finding 9); the availability matrix (`scripts/divorce_availability.py`). Women's end date from 1982 is the new column `cmmarend` (pdt-nsfg's `first_marriage_end_date`), added in its own commit with a column-by-column comparison: only the expected columns changed, and the marriage cohort tables are byte-identical. `spells` leaves out 110 women in 1982 with an end type and no date, and 4 in 1995 whose end precedes the wedding.
@@ -284,7 +321,7 @@ Not done: the June heaping of 1982 and 1988 dates with an unknown month (decoded
 3. **Date imputation.** Joint constrained draws in `nsfg/intervals.py`, tested on the cases above, and the coarsening experiment against the alternatives. Done 2026-12-02 ([Stage 3 results](#stage-3-results)), except calibration, which moves to stage 4.
 4. **Competing risks.** Weighted Aalen–Johansen with design-based variance in `nsfg/design.py`, tested on constant hazards, against `survfit`, and against replicate-weight or jackknife variances; compared with censored Kaplan-Meier. Done 2026-12-02 ([Stage 4 results](#stage-4-results)), with stage 3's calibration check.
 5. **Estimates.** Marginal, age-specific and age-standardized cumulative incidence by decade of marriage, women and men, with the support limits; `scripts/estimate_divorce.py`, figures in `figures/`, and `notebooks/divorce.md` replacing the archived notebook, which stays as a record. The first result that could be published. Done 2026-12-03 ([Stage 5 results](#stage-5-results)).
-6. **Secondary analyses.** Legal divorce through 2013–2015; birth cohorts; sensitivity to pooling, to marriage year within decade and to the standardization; the comparison with 2017.
+6. **Secondary analyses.** Legal divorce through 2013–2015; birth cohorts; sensitivity to pooling, to marriage year within decade and to the standardization; the comparison with 2017. Done 2026-12-03 ([Stage 6 results](#stage-6-results)).
 
 The comparison with 2017, if done, changes one thing at a time, so each change can be attributed: the new design-based estimator with the 2017 choices; then the event and duration corrected; then competing risks; then the earlier and later cycles; then marriage cohorts; then standardization. Rebuilding the 2017 bootstrap itself isn't worth it; the comparison starts from the new estimator and says so.
 
@@ -293,6 +330,7 @@ The comparison with 2017, if done, changes one thing at a time, so each change c
 - When a couple separated more than once before the marriage ended, which separation does the date record? (Finding 10.)
 - Does the tilt stay small once the 1982–1995 cycles add older marriages to the early cohorts? (With joint draws in place of mid-year dates it does; [Stage 3 results](#stage-3-results).)
 - Is the downward bias of uniform-within-year draws, 0.1–0.4 points, worth correcting with the month distribution of weddings and separations from the month-level cycles?
+- The survey cycles disagree beyond sampling error for 1990s marriages, with the 2011–2015 cycles high for women. Should the published intervals carry a between-cycle variance component, and what makes those cycles differ?
 
 ## Relation to other tasks
 
@@ -320,3 +358,5 @@ Stage 3, the same day, built the joint date draw and the coarsening experiment; 
 Stage 4, the same day, added the design-based variance of the Aalen–Johansen and standardized estimates, checked it against `km`, finite differences and a PSU jackknife, and found the imputed intervals as well calibrated as the real-date ones.
 
 Stage 5, 2026-12-03, finished stage 1 with pdt-nsfg #11 and #12, reran stage 2 with the 1982–1995 cycles, and made the estimates, figures and notebook.
+
+Stage 6, 2026-12-03: legal divorce, birth cohorts, half-decades, reference mixes, pooling across surveys (which found between-cycle heterogeneity) and the comparison with 2017.

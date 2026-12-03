@@ -71,6 +71,8 @@ def _derive(sp):
     sp["duration"] = np.minimum(duration, sp.followup)
     sp["agemarry"] = (start - sp.cmbirth) / 12
     sp["band"] = pd.cut(sp.agemarry, AGE_BANDS, right=False, labels=AGE_LABELS)
+    # decade of birth; under imputation it moves with the drawn birth date
+    sp["birth_decade"] = (1900 + (sp.cmbirth - 1) / 12) // 10 * 10
     return sp
 
 
@@ -91,6 +93,9 @@ def spells(df):
         followup     years from the marriage to the interview
         duration     years from the marriage to its end, or to the interview
         ended        0 intact at interview, 1 separation or divorce, 2 widowhood
+        how          NCHS's end type: 1 divorce or annulment, 2 separation,
+                     3 widowhood (NaN where intact or untyped)
+        birth_decade decade of birth
         coarse       the dates are years
     """
     ever = df[df.evrmarry & df.cmmarrhx.notna()].copy()
@@ -129,6 +134,7 @@ def spells(df):
             "ager": np.floor(ever.ager),
             "category": category,
             "ended": ended,
+            "how": ever.marend01,
             "coarse": coarse,
         }
     )
@@ -320,19 +326,34 @@ def incidence_curves(sp, n_imputations=20, rng=None, grid=None, decades=None,
         high, at_risk (fewest at risk over the draws), dof, and
         imputation_var, the part of se**2 from the draws ((1 + 1/M) B)
     """
-    from nsfg.design import Design
-
     rng = np.random.default_rng() if rng is None else rng
     grid = np.arange(0, 31) if grid is None else np.asarray(grid, float)
     decades = sorted(sp.decade.unique()) if decades is None else decades
+    return over_imputations(
+        sp, lambda im: _estimates(im, grid, decades, conf), n_imputations, rng, method, conf
+    )
+
+
+def over_imputations(sp, estimator, n_imputations=20, rng=None, method="joint", conf=0.90):
+    """Run `estimator` on imputations of the coarse dates and combine the
+    results by Rubin's rules, as in `nsfg.intervals.design_curves`.
+
+    estimator: function of imputed spells returning a DataFrame with columns
+        fraction, se, at_risk, on any index
+    returns: DataFrame on the union of the indexes: fraction, se, low, high,
+        at_risk (fewest over the draws), dof, imputation_var ((1 + 1/M) B)
+    """
+    from nsfg.design import Design
+
+    rng = np.random.default_rng() if rng is None else rng
     draws = 1 if method == "midpoint" else n_imputations
-    results = [_estimates(impute(sp, rng, method), grid, decades, conf) for _ in range(draws)]
+    results = [estimator(impute(sp, rng, method)) for _ in range(draws)]
     index = results[0].index
     for r in results[1:]:
         index = index.union(r.index)
-    F = np.array([r.reindex(index).fraction for r in results])
-    V = np.array([r.reindex(index).se ** 2 for r in results])
-    n = np.array([r.reindex(index).at_risk for r in results])
+    F = np.array([r.reindex(index).fraction for r in results], dtype=float)
+    V = np.array([r.reindex(index).se ** 2 for r in results], dtype=float)
+    n = np.array([r.reindex(index).at_risk for r in results], dtype=float)
     M = len(results)
     dof = Design(sp.reset_index(drop=True)).dof
     with np.errstate(invalid="ignore", divide="ignore"), warnings.catch_warnings():

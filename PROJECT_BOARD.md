@@ -10,7 +10,7 @@ Open:
 
 - Task 22: Read the NSFG through pdt-nsfg — done but for one workaround. `load_nsfg` masks the zeros that pdt-nsfg #8 (`missing_by` on a concept leaking onto its member variables) puts in men's plain TIMESMAR and EVRCHILN. When #8 is fixed: bump the pin, delete the masking, and check the frame hashes.
 - Task 23: A Bayesian model of first-marriage rates by cohort — proposed, not started. An RW2 over age for each cohort's log hazard, after OvertonParadox's, with the coarse dates in the likelihood. Design in `planning/bayesian_hazard.md`, revised after one external review.
-- Task 25: Update the divorce analysis — stages 1–5 done (2026-12-03): estimates, figures and `notebooks/divorce.md`, women from 1982 and men from 2002; stage 6 (secondary analyses) open. Divorce adds selection by the survey's age limits and competing risks (widowhood) to what the marriage analysis does. Design in `planning/divorce_update.md`.
+- Task 25: Update the divorce analysis — all six stages done (2026-12-03): estimates, figures and `notebooks/divorce.md`, women from 1982 and men from 2002. Open: survey cycles disagree beyond sampling error for 1990s marriages (2011–2015 high for women); whether intervals should carry that. Divorce adds selection by the survey's age limits and competing risks (widowhood) to what the marriage analysis does. Design in `planning/divorce_update.md`.
 
 Done:
 
@@ -1159,7 +1159,7 @@ The switch moved the published curves by 0.03 points on average and at most 0.64
 
 ## Task 25: Update the divorce analysis
 
-**Status:** Stages 1–5 done (2026-12-02 and 03); stage 6 open. Planned 2026-12-02 and revised after one external review. pdt-nsfg fixed #9 and #10 (data-2026-12-02) and #11 and #12 (data-2026-12-02.1), which is pinned. Estimates in `notebooks/divorce.md`; design and results in `planning/divorce_update.md`.
+**Status:** All six stages done (2026-12-02 and 03). Planned 2026-12-02 and revised after one external review. pdt-nsfg fixed #9 and #10 (data-2026-12-02) and #11 and #12 (data-2026-12-02.1), which is pinned. Estimates in `notebooks/divorce.md`; design and results in `planning/divorce_update.md`.
 
 The divorce analysis was written in January 2017 (600babe, 88ddc48) and archived in Task 1 as `notebooks/archive/divorce.md`. It used women from 2002–2017 and men from 2006–2015, MAR1DISS as the duration, legal divorce as the event, and the old resampling estimator with propensity matching on age at marriage. Its helpers have since been removed, so it doesn't run, and its results weren't kept.
 
@@ -1181,4 +1181,4 @@ In the planning doc's six stages:
 - [x] 3. Joint constrained date imputation in `nsfg/intervals.py`, and the coarsening experiment against midpoint, uniform and triangular draws (2026-12-02, `draw_marriage_dates`, `nsfg.divorce.impute`, `scripts/check_divorce_coarsening.py`). Joint with the MAR1DISS category is best: mean error 0.2–0.35 points against 1.1–1.2 for midpoint dates, which pile ends up at one year. Women need their category from pdt-nsfg (#11). Calibration moves to stage 4
 - [x] 4. Weighted Aalen–Johansen with design-based variance in `nsfg/design.py`, with its tests (2026-12-02: `Design.cumulative_incidence`, `standardized_incidence`, `nsfg.divorce.incidence_curves`; `scripts/check_divorce_variance.py`). Linearized se within 3% of a PSU jackknife; imputed 90% intervals cover as often as real-date ones (88–89%); censored KM differs from Aalen–Johansen by under half a se
 - [x] 5. Marginal, age-specific and age-standardized estimates by decade of marriage; `scripts/estimate_divorce.py`, figures, `notebooks/divorce.md`. First publishable result (2026-12-03). Standardized to ages at marriage under 30, women's dissolution by 10 years rose from 26% (1960s marriages) to 33–36% (1970s–2000s) and fell to 26% for the 2010s; men's fell from 34% (1980s) to 24% (2010s)
-- [ ] 6. Secondary: legal divorce, birth cohorts, sensitivity, the comparison with 2017 one change at a time
+- [x] 6. Secondary: legal divorce, birth cohorts, sensitivity, the comparison with 2017 one change at a time (2026-12-03, `scripts/divorce_secondary.py`). Legal divorce 4–7 points below separation or divorce at 10 years, same trends. Cycles disagree for 1990s marriages (Q p = 0.002 for women at 10 years); within the same cycles the 2010s decline is 5–6 points at 10 years, not 8. From 2017 to now the biggest change is counting separation (1.5–9 points)
