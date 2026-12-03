@@ -1,6 +1,6 @@
 # Updating the divorce analysis
 
-Design for Task 25 on `PROJECT_BOARD.md`. Written 2026-12-02 from a review of the 2017 analysis (`notebooks/archive/divorce.md`) and of what the current pipeline and data provide, and revised the same day after one external review; the changes are listed in [Revisions](#revisions). Nothing in it has been built yet.
+Design for Task 25 on `PROJECT_BOARD.md`. Written 2026-12-02 from a review of the 2017 analysis (`notebooks/archive/divorce.md`) and of what the current pipeline and data provide, and revised the same day after one external review; the changes are listed in [Revisions](#revisions). Stages 1–5 were built 2026-12-02 and 03; the results are in the stage sections below, and the published estimates in `notebooks/divorce.md`.
 
 ## Summary
 
@@ -248,13 +248,42 @@ So the estimates use the joint draw. Men's records have the category; women's wi
 
 **Competing risks against censoring** (all cycles, 10 joint imputations): one minus Kaplan-Meier with widowhood censored runs above the Aalen–Johansen estimate by 0.03–0.6 points for women and 0.01–0.17 for men, growing with duration and largest for the 1980s marriages, and always less than half a standard error. Widowhood is rare at these ages. The Aalen–Johansen estimate stays the primary one, because it is the right quantity, and the difference is reported once.
 
+## Stage 5 results
+
+Built 2026-12-03 on data-2026-12-02.1: 41,480 women's first marriages from 1982 to 2024–2025 and 15,735 men's from 2002, 40 imputations of the coarse dates by the joint draw, design-based 90% intervals by Rubin's rules (`scripts/estimate_divorce.py`, `make divorce-estimates`). Figures from `scripts/plot_divorce.py` (`make divorce-figures`): `figures/divorce_under30_{female,male}.png`, `divorce_marginal_*.png` and `divorce_bands_*.png`. The reported estimates are in `figures/divorce_by_decade_{female,male}.csv` and the limits in `figures/divorce_limits_*.csv`; `notebooks/divorce.md` shows them.
+
+**Reporting limits** (`nsfg.divorce.reporting_limits`, the median over 11 imputations): the support rule for every estimate, and for the curves of all first marriages also the tilt rule, which starts at 2 years because the age limits can't censor a marriage that young. The functions moved from `scripts/divorce_support.py` into `nsfg/divorce.py` so both scripts use them.
+
+**Stage 2 again, with 1982–1995** (`scripts/divorce_support.py --impute joint`): women's 1960s and 1970s marriages are now supported, and the 1980s cohort has marriages at 30 and over at the wedding (4%, against none from 2002 alone). Its 25–29 band still runs out at 16 years, because the cycles from 2002 don't reach women who married at those ages in the 1980s. Where measurable, the tilt stays at or under 1.05 through 10 years for every decade.
+
+**Percent of first marriages ended in separation or divorce, standardized to ages at marriage under 30**, 90% intervals:
+
+| Married in | 2 years, women | 10 years, women | 15 years, women | 2 years, men | 10 years, men | 15 years, men |
+|---|---|---|---|---|---|---|
+| 1960s | 6.6 (5.7–7.5) | 26.1 (23.3–28.8) | | | | |
+| 1970s | 9.5 (8.7–10.2) | 32.8 (31.5–34.2) | | | | |
+| 1980s | 10.4 (9.7–11.1) | 35.8 (34.0–37.5) | 43.3 (41.3–45.4) | 10.6 (8.6–12.6) | 33.7 (29.7–37.7) | |
+| 1990s | 10.7 (9.8–11.5) | 34.6 (33.2–36.0) | 42.1 (40.5–43.7) | 11.3 (10.1–12.5) | 32.9 (31.1–34.7) | 39.5 (37.5–41.4) |
+| 2000s | 10.5 (9.6–11.4) | 34.2 (32.6–35.8) | 41.5 (39.7–43.4) | 8.7 (7.7–9.7) | 29.0 (27.3–30.8) | 35.2 (33.1–37.3) |
+| 2010s | 8.1 (6.8–9.3) | 26.3 (23.8–28.9) | | 7.1 (5.9–8.2) | 23.8 (20.6–27.1) | |
+| 2020s | 7.9 (4.0–11.9) | | | 3.2 (0.5–5.9) | | |
+
+- For women, dissolution rose from the 1960s marriages to the 1970s and 1980s, held level through the 2000s, and fell for marriages of the 2010s: 26% by 10 years, against 34% for the 2000s.
+- For men, from 2002 only, it fell from the 1990s marriages on. Men's estimates for the 2000s run below women's (29% against 34% at 10 years); they are separate samples and separate reports, and the gap isn't investigated here.
+- The 2010s estimates rest almost entirely on the cycles with coarse dates. The coarsening experiment found the joint draw's bias there to be 0.1–0.4 points, far smaller than the drop.
+- The curves for all first marriages tell the same story to 10–15 years. One minus Kaplan-Meier with widowhood censored is above the Aalen–Johansen estimate by at most 0.6 points, under half a standard error.
+- The jump near 8 years in women's 1980s curves (25–29 band, and through it the under-30 curve) is one 2002 respondent whose weight is 30 times her cycle's mean. The weights are used as published; the interval widens there.
+- Left out: women's 1950s marriages (311) and men's 1970s (59), too few to estimate; and the 114 women's records above.
+
+Not done: the June heaping of 1982 and 1988 dates with an unknown month (decoded to June by pdt-nsfg, as in #6), which heaps durations at whole years for those records; no step of that size shows in the curves.
+
 ## Plan
 
-1. **Data semantics and availability.** pdt-nsfg #9 and #10 (fixed, data-2026-12-02); stop filling `cmdivorcx` from MARDIS01 (done, 2026-12-02); the separation and widowhood definitions (findings 6, 7 and 10); men's and women's end codes compared (finding 8); feasibility checks (finding 9); the availability matrix (`scripts/divorce_availability.py`). Left: the end date for 1982–1995 and the categorical MAR1DISS (pdt-nsfg #11), men's 2002 end type (#12), then `mardis01` filled for 1982–1995 in its own commit with the hash comparison.
+1. **Data semantics and availability.** Done 2026-12-03. pdt-nsfg #9 and #10 (data-2026-12-02), #11 and #12 (data-2026-12-02.1); `cmdivorcx` no longer filled from MARDIS01; the separation and widowhood definitions (findings 6, 7 and 10); end codes compared (finding 8); feasibility (finding 9); the availability matrix (`scripts/divorce_availability.py`). Women's end date from 1982 is the new column `cmmarend` (pdt-nsfg's `first_marriage_end_date`), added in its own commit with a column-by-column comparison: only the expected columns changed, and the marriage cohort tables are byte-identical. `spells` leaves out 110 women in 1982 with an end type and no date, and 4 in 1995 whose end precedes the wedding.
 2. **Selection and support.** The age-at-marriage composition of the risk sets by duration, marriage cohort and cycle, and the support measures. Deliverable: the diagnostics that set the estimation and reporting strategy. Done for 2002 on, 2026-12-02 ([Stage 2 results](#stage-2-results)); to rerun with the 1982–1995 cycles (#11) and after stage 3's date imputation.
 3. **Date imputation.** Joint constrained draws in `nsfg/intervals.py`, tested on the cases above, and the coarsening experiment against the alternatives. Done 2026-12-02 ([Stage 3 results](#stage-3-results)), except calibration, which moves to stage 4.
 4. **Competing risks.** Weighted Aalen–Johansen with design-based variance in `nsfg/design.py`, tested on constant hazards, against `survfit`, and against replicate-weight or jackknife variances; compared with censored Kaplan-Meier. Done 2026-12-02 ([Stage 4 results](#stage-4-results)), with stage 3's calibration check.
-5. **Estimates.** Marginal, age-specific and age-standardized cumulative incidence by decade of marriage, women and men, with the support limits; `scripts/estimate_divorce.py`, figures in `figures/`, and `notebooks/divorce.md` replacing the archived notebook, which stays as a record. The first result that could be published.
+5. **Estimates.** Marginal, age-specific and age-standardized cumulative incidence by decade of marriage, women and men, with the support limits; `scripts/estimate_divorce.py`, figures in `figures/`, and `notebooks/divorce.md` replacing the archived notebook, which stays as a record. The first result that could be published. Done 2026-12-03 ([Stage 5 results](#stage-5-results)).
 6. **Secondary analyses.** Legal divorce through 2013–2015; birth cohorts; sensitivity to pooling, to marriage year within decade and to the standardization; the comparison with 2017.
 
 The comparison with 2017, if done, changes one thing at a time, so each change can be attributed: the new design-based estimator with the 2017 choices; then the event and duration corrected; then competing risks; then the earlier and later cycles; then marriage cohorts; then standardization. Rebuilding the 2017 bootstrap itself isn't worth it; the comparison starts from the new estimator and says so.
@@ -289,3 +318,5 @@ Stage 2, the same day, measured the selection from 2002 on and fixed the reporti
 Stage 3, the same day, built the joint date draw and the coarsening experiment; the joint draw with the MAR1DISS category is adopted, midpoint dates rejected.
 
 Stage 4, the same day, added the design-based variance of the Aalen–Johansen and standardized estimates, checked it against `km`, finite differences and a PSU jackknife, and found the imputed intervals as well calibrated as the real-date ones.
+
+Stage 5, 2026-12-03, finished stage 1 with pdt-nsfg #11 and #12, reran stage 2 with the 1982–1995 cycles, and made the estimates, figures and notebook.

@@ -5,7 +5,7 @@
 The NSFG interviews people up to 44 (49 from 2015-2017), so a marriage is
 followed for t years only if the respondent married by 44 - t (or 49 - t).
 These tables show how much that matters, from first marriages with an end date
-(women and men from 2002; nsfg.divorce.spells):
+(women from 1982, men from 2002; nsfg.divorce.spells):
 
     follow-up    share of each band of age at marriage followed at least t
                  years, by decade of marriage: the censoring, which depends
@@ -47,19 +47,21 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from nsfg.divorce import AGE_LABELS, COARSE, impute, spells  # noqa: E402
+from nsfg.divorce import (  # noqa: E402
+    AGE_LABELS,
+    DECADES,
+    DURATIONS,
+    MIN_AT_RISK,
+    _cell,
+    impute,
+    rates,
+    reporting_range,
+    selection,
+    spells,
+)
 from nsfg.paths import interim  # noqa: E402
 
 SOURCES = {"female": "FemMarriageData.parquet", "male": "MaleMarriageData.parquet"}
-DURATIONS = [0, 2, 5, 10, 15, 20, 25, 30]
-SEGMENTS = [0, 2, 5, 10, 15, 20, 35]
-DECADES = [1980, 1990, 2000, 2010, 2020]
-MIN_AT_RISK, MIN_EFFECTIVE, MIN_PSUS = 50, 30, 10
-
-
-def _effective(w):
-    """Kish's effective sample size."""
-    return w.sum() ** 2 / (w**2).sum() if len(w) else 0.0
 
 
 def followup(sp):
@@ -90,43 +92,6 @@ def composition(sp):
     return pd.DataFrame(rows).set_index(["decade", "t"])
 
 
-def rates(sp):
-    """Separations and divorces per 100 person-years, by band and duration,
-    pooled over decades; widowhood and the interview censor."""
-    rows = []
-    for band, g in sp.groupby("band", observed=True):
-        row = {"band": band}
-        for lo, hi in zip(SEGMENTS[:-1], SEGMENTS[1:]):
-            exposure = (g.duration.clip(upper=hi) - lo).clip(lower=0)
-            event = (g.ended == 1) & (g.duration >= lo) & (g.duration < hi)
-            years = (exposure * g.weight).sum()
-            row[f"{lo}-{hi}"] = 100 * (event * g.weight).sum() / years if years else np.nan
-        rows.append(row)
-    return pd.DataFrame(rows).set_index("band")
-
-
-def _cell(g, t):
-    at = g[g.duration >= t]
-    next_year = at[(at.ended == 1) & (at.duration < t + 1)]
-    return {
-        "at risk": len(at),
-        "weighted": at.weight.sum(),
-        "effective": _effective(at.weight),
-        "events next year": len(next_year),
-        "PSUs": at.groupby(["cycle", "stratum", "psu"]).ngroups,
-        "cycles": at.cycle.nunique(),
-        "limit 49": np.average(at.cycle >= COARSE, weights=at.weight) if len(at) else np.nan,
-    }
-
-
-def _supported(cell):
-    return (
-        cell["at risk"] >= MIN_AT_RISK
-        and cell["effective"] >= MIN_EFFECTIVE
-        and cell["PSUs"] >= MIN_PSUS
-    )
-
-
 def support(sp):
     """The support measures by decade of marriage and duration."""
     rows = []
@@ -134,94 +99,6 @@ def support(sp):
         for t in DURATIONS:
             rows.append({"decade": decade, "t": t} | _cell(g, t))
     return pd.DataFrame(rows).set_index(["decade", "t"])
-
-
-def _survival(g, t):
-    """Weighted actuarial probability of a first marriage lasting t years,
-    any end counting, within g."""
-    s = 1.0
-    for k in range(t):
-        at = g[g.duration >= k]
-        year = at.duration < k + 1
-        ended = (at.weight * (year & (at.ended > 0))).sum()
-        censored = (at.weight * (year & (at.ended == 0))).sum()
-        exposed = at.weight.sum() - censored / 2
-        if exposed <= 0:
-            return np.nan
-        s *= 1 - ended / exposed
-    return s
-
-
-def selection(sp, min_band=20):
-    """How far the age limits tilt the risk set, by decade and duration.
-
-    observed   the bands' weighted shares among marriages at risk at t
-    expected   the shares with no censoring: each band's share at the wedding
-               times its own probability of lasting t years (within a band,
-               censoring by the age limit is close to independent of the
-               outcome)
-    The hazard index weights the pooled band rates for the duration segment
-    by each mix; their ratio is how much the marginal hazard at t is raised
-    by the selection. Shown where every band with a share at the wedding of
-    2% or more has at least `min_band` marriages at risk."""
-    band_rates = rates(sp)
-    rows = []
-    for decade in DECADES:
-        g = sp[sp.decade == decade]
-        wedding = g.groupby("band", observed=False).weight.sum().reindex(AGE_LABELS)
-        wedding = wedding / wedding.sum()
-        present = [b for b in AGE_LABELS if wedding[b] >= 0.02]
-        for t in DURATIONS[1:]:
-            at = g[g.duration >= t]
-            counts = at.band.value_counts().reindex(AGE_LABELS).fillna(0)
-            if (counts[present] < min_band).any():
-                break
-            observed = at.groupby("band", observed=False).weight.sum().reindex(AGE_LABELS)
-            observed = (observed / observed.sum()).fillna(0)
-            surv = pd.Series({b: _survival(g[g.band == b], t) for b in present})
-            expected = (wedding[present] * surv) / (wedding[present] * surv).sum()
-            expected = expected.reindex(AGE_LABELS).fillna(0)
-            segment = next(c for c in band_rates.columns if int(c.split("-")[1]) > t)
-            h = band_rates[segment].reindex(AGE_LABELS).fillna(0)
-            rows.append(
-                {"decade": decade, "t": t}
-                | {f"obs {b}": observed[b] for b in AGE_LABELS}
-                | {f"exp {b}": expected[b] for b in AGE_LABELS}
-                | {"hazard ratio": (observed * h).sum() / (expected * h).sum()}
-            )
-    return pd.DataFrame(rows).set_index(["decade", "t"])
-
-
-# bands of age at marriage for standardization: the four of nsfg.divorce, and
-# coarser ones for where a band runs out of support
-SCHEMES = {
-    "four bands": {b: [b] for b in AGE_LABELS},
-    "three bands": {"<25": ["<20", "20-24"], "25-29": ["25-29"], "30+": ["30+"]},
-    "under 30": {"<25": ["<20", "20-24"], "25-29": ["25-29"]},
-}
-
-
-def _longest(h):
-    """The longest whole-year duration supported in h, None if not even 0."""
-    t = -1
-    while t < 40 and _supported(_cell(h, t + 1)):
-        t += 1
-    return t if t >= 0 else None
-
-
-def reporting_range(sp):
-    """The longest supported duration, in whole years, by decade: marginal,
-    each band, and standardized under each scheme (every band supported)."""
-    rows = []
-    for decade in DECADES:
-        g = sp[sp.decade == decade]
-        row = {"decade": decade, "marginal": _longest(g)}
-        row |= {b: _longest(g[g.band == b]) for b in AGE_LABELS}
-        for name, scheme in SCHEMES.items():
-            ranges = [_longest(g[g.band.isin(members)]) for members in scheme.values()]
-            row[name] = None if None in ranges else min(ranges)
-        rows.append(row)
-    return pd.DataFrame(rows).set_index("decade")
 
 
 def main():
@@ -243,7 +120,8 @@ def main():
         sp = spells(pd.read_parquet(interim(SOURCES[sex])))
         if args.impute:
             sp = impute(sp, np.random.default_rng(args.seed), args.impute)
-        print(f"\n=== {sex}: {len(sp)} first marriages, cycles 6-13")
+        cycles = f"cycles {sp.cycle.min()}-{sp.cycle.max()}"
+        print(f"\n=== {sex}: {len(sp)} first marriages, {cycles}; left out: {sp.attrs.get('dropped')}")
         show(f"{sex}: share followed at least t years", followup(sp))
         show(f"{sex}: bands among marriages at risk at t", composition(sp))
         show(f"{sex}: separations and divorces per 100 person-years", rates(sp), 1)

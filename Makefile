@@ -16,6 +16,8 @@ help:
 	@echo "make codebooks   fetch the NSFG codebooks"
 	@echo "make estimates   estimate the cohort marriage curves"
 	@echo "make figures     plot them"
+	@echo "make divorce-estimates  estimate separation and divorce by decade of marriage"
+	@echo "make divorce-figures    plot them"
 	@echo "make site        build the blog posts in jb/"
 	@echo "make validate    check the readers against pdt-nsfg's data"
 	@echo "make lint / format / tests / clean"
@@ -68,6 +70,13 @@ estimates:
 figures: estimates
 	python scripts/plot_marriage.py
 
+## Separation and divorce by decade of marriage (Task 25). Needs data/interim.
+divorce-estimates:
+	python scripts/estimate_divorce.py
+
+divorce-figures: divorce-estimates
+	python scripts/plot_divorce.py
+
 codebooks:
 	python scripts/fetch_codebooks.py
 
@@ -98,4 +107,4 @@ clean:
 	rm -f $(NB_DIR)/*.ipynb $(NB_DIR)/archive/*.ipynb
 	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
 
-.PHONY: help env env-update env-remove install validate estimates figures site site-deploy notebooks markdown execute data codebooks lint format tests clean
+.PHONY: help env env-update env-remove install validate estimates figures divorce-estimates divorce-figures site site-deploy notebooks markdown execute data codebooks lint format tests clean

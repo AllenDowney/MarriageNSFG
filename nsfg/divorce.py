@@ -358,3 +358,204 @@ def incidence_curves(sp, n_imputations=20, rng=None, grid=None, decades=None,
         },
         index=index,
     )
+
+# --- Support and selection (stage 2) --------------------------------------
+#
+# The reporting rule, fixed before any curve was drawn: a cell (decade of
+# marriage, band or all, duration) is supported with at least MIN_AT_RISK
+# marriages at risk, a Kish effective size of at least MIN_EFFECTIVE, and at
+# least MIN_PSUS PSUs; a standardized curve only where each of its bands is.
+
+DURATIONS = [0, 2, 5, 10, 15, 20, 25, 30]
+SEGMENTS = [0, 2, 5, 10, 15, 20, 35]
+DECADES = [1960, 1970, 1980, 1990, 2000, 2010, 2020]
+MIN_AT_RISK, MIN_EFFECTIVE, MIN_PSUS = 50, 30, 10
+MAX_TILT = 1.05
+
+
+def _effective(w):
+    """Kish's effective sample size."""
+    return w.sum() ** 2 / (w**2).sum() if len(w) else 0.0
+
+
+def rates(sp):
+    """Separations and divorces per 100 person-years, by band and duration,
+    pooled over decades; widowhood and the interview censor."""
+    rows = []
+    for band, g in sp.groupby("band", observed=True):
+        row = {"band": band}
+        for lo, hi in zip(SEGMENTS[:-1], SEGMENTS[1:]):
+            exposure = (g.duration.clip(upper=hi) - lo).clip(lower=0)
+            event = (g.ended == 1) & (g.duration >= lo) & (g.duration < hi)
+            years = (exposure * g.weight).sum()
+            row[f"{lo}-{hi}"] = 100 * (event * g.weight).sum() / years if years else np.nan
+        rows.append(row)
+    return pd.DataFrame(rows).set_index("band")
+
+
+def _cell(g, t):
+    at = g[g.duration >= t]
+    next_year = at[(at.ended == 1) & (at.duration < t + 1)]
+    return {
+        "at risk": len(at),
+        "weighted": at.weight.sum(),
+        "effective": _effective(at.weight),
+        "events next year": len(next_year),
+        "PSUs": at.groupby(["cycle", "stratum", "psu"]).ngroups,
+        "cycles": at.cycle.nunique(),
+        "limit 49": np.average(at.cycle >= COARSE, weights=at.weight) if len(at) else np.nan,
+    }
+
+
+def _supported(cell):
+    return (
+        cell["at risk"] >= MIN_AT_RISK
+        and cell["effective"] >= MIN_EFFECTIVE
+        and cell["PSUs"] >= MIN_PSUS
+    )
+
+
+def _survival(g, t):
+    """Weighted actuarial probability of a first marriage lasting t years,
+    any end counting, within g."""
+    s = 1.0
+    for k in range(t):
+        at = g[g.duration >= k]
+        year = at.duration < k + 1
+        ended = (at.weight * (year & (at.ended > 0))).sum()
+        censored = (at.weight * (year & (at.ended == 0))).sum()
+        exposed = at.weight.sum() - censored / 2
+        if exposed <= 0:
+            return np.nan
+        s *= 1 - ended / exposed
+    return s
+
+
+def selection(sp, min_band=20, decades=DECADES):
+    """How far the age limits tilt the risk set, by decade and duration.
+
+    observed   the bands' weighted shares among marriages at risk at t
+    expected   the shares with no censoring: each band's share at the wedding
+               times its own probability of lasting t years (within a band,
+               censoring by the age limit is close to independent of the
+               outcome)
+    The hazard index weights the pooled band rates for the duration segment
+    by each mix; their ratio is how much the marginal hazard at t is raised
+    by the selection. Shown where every band with a share at the wedding of
+    2% or more has at least `min_band` marriages at risk."""
+    band_rates = rates(sp)
+    rows = []
+    for decade in decades:
+        g = sp[sp.decade == decade]
+        if g.empty:
+            continue
+        wedding = g.groupby("band", observed=False).weight.sum().reindex(AGE_LABELS)
+        wedding = wedding / wedding.sum()
+        present = [b for b in AGE_LABELS if wedding[b] >= 0.02]
+        for t in DURATIONS[1:]:
+            at = g[g.duration >= t]
+            counts = at.band.value_counts().reindex(AGE_LABELS).fillna(0)
+            if (counts[present] < min_band).any():
+                break
+            observed = at.groupby("band", observed=False).weight.sum().reindex(AGE_LABELS)
+            observed = (observed / observed.sum()).fillna(0)
+            surv = pd.Series({b: _survival(g[g.band == b], t) for b in present})
+            expected = (wedding[present] * surv) / (wedding[present] * surv).sum()
+            expected = expected.reindex(AGE_LABELS).fillna(0)
+            segment = next(c for c in band_rates.columns if int(c.split("-")[1]) > t)
+            h = band_rates[segment].reindex(AGE_LABELS).fillna(0)
+            rows.append(
+                {"decade": decade, "t": t}
+                | {f"obs {b}": observed[b] for b in AGE_LABELS}
+                | {f"exp {b}": expected[b] for b in AGE_LABELS}
+                | {"hazard ratio": (observed * h).sum() / (expected * h).sum()}
+            )
+    return pd.DataFrame(rows).set_index(["decade", "t"])
+
+
+# for the reporting range: the four bands too, and coarser schemes for where a
+# band runs out of support
+RANGE_SCHEMES = {"four bands": {b: [b] for b in AGE_LABELS}} | SCHEMES
+
+
+def _longest(h):
+    """The longest whole-year duration supported in h, None if not even 0."""
+    t = -1
+    while t < 40 and _supported(_cell(h, t + 1)):
+        t += 1
+    return t if t >= 0 else None
+
+
+def reporting_range(sp, decades=DECADES):
+    """The longest supported duration, in whole years, by decade: marginal,
+    each band, and standardized under each scheme (every band supported)."""
+    rows = []
+    for decade in decades:
+        g = sp[sp.decade == decade]
+        row = {"decade": decade, "marginal": _longest(g)}
+        row |= {b: _longest(g[g.band == b]) for b in AGE_LABELS}
+        for name, scheme in RANGE_SCHEMES.items():
+            ranges = [_longest(g[g.band.isin(members)]) for members in scheme.values()]
+            row[name] = None if None in ranges else min(ranges)
+        rows.append(row)
+    return pd.DataFrame(rows).set_index("decade")
+
+
+def reporting_limits(sp, rng, n_draws=11, method="joint", decades=DECADES):
+    """The longest duration each estimate is reported to, by decade, under the
+    rules adopted in stage 2, applied over imputations (stage 3):
+
+    support   the median over draws of the longest supported duration
+              (`reporting_range`)
+    tilt      for the marginal curves only: the longest duration in DURATIONS
+              up to which the tilt toward young marriages (`selection`) is
+              measurable in every draw and its mean hazard ratio is under
+              MAX_TILT; beyond it a marginal curve describes marriages made
+              before 30, and the under-30 curve takes over. It is at least 2
+              years: wherever the tilt is measurable its ratio at 2 years is
+              1.00, and where it isn't (the 2020s) the bands are too thin to
+              measure, not censored by the age limit
+
+    returns: DataFrame indexed by (estimate, decade): support, tilt, limit
+        (years; NaN where nothing is supported), with estimates named as in
+        `incidence_curves`
+    """
+    ranges, tilts = [], []
+    for _ in range(n_draws):
+        im = impute(sp, rng, method)
+        ranges.append(reporting_range(im, decades).astype(float))
+        tilts.append(selection(im, decades=decades)["hazard ratio"])
+    support = pd.concat(ranges).groupby(level=0).median()
+    tilt = pd.concat(tilts, axis=1)
+    ratio = tilt.mean(axis=1)[tilt.notna().all(axis=1)]
+    tilt_limit = {}
+    for decade in decades:
+        limit = DURATIONS[1]
+        for t in DURATIONS[1:]:
+            measured = (decade, t) in ratio.index
+            if measured and ratio[(decade, t)] >= MAX_TILT:
+                limit = DURATIONS[DURATIONS.index(t) - 1] if t > DURATIONS[1] else 0
+                break
+            if not measured:
+                break
+            limit = t
+        tilt_limit[decade] = limit
+
+    rows = []
+    for decade in decades:
+        if decade not in support.index:
+            continue
+        s = support.loc[decade]
+        marginal = {"support": s["marginal"], "tilt": tilt_limit[decade]}
+        marginal["limit"] = np.fmin(marginal["support"], marginal["tilt"])
+        if np.isnan(marginal["support"]):
+            marginal["limit"] = np.nan
+        for name in ["marginal", "1 - KM, widowhood censored"]:
+            rows.append({"estimate": name, "decade": decade} | marginal)
+        for band in AGE_LABELS:
+            rows.append({"estimate": f"band {band}", "decade": decade,
+                         "support": s[band], "tilt": np.nan, "limit": s[band]})
+        for name in SCHEMES:
+            rows.append({"estimate": name, "decade": decade,
+                         "support": s[name], "tilt": np.nan, "limit": s[name]})
+    return pd.DataFrame(rows).set_index(["estimate", "decade"])
