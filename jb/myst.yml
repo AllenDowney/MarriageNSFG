@@ -11,6 +11,8 @@ project:
       title: Agentic Data Science
     - file: marriage_2024_2025.md
       title: Still Marrying Later
+    - file: divorce_2026.md
+      title: Separation and Divorce
 
 site:
   template: book-theme
