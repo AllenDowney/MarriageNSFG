@@ -13,6 +13,8 @@ kernelspec:
 
 # Age at first marriage
 
+*This notebook is superseded.* The published estimates and figures now come from `scripts/estimate_marriage.py`, which computes the cohort curves and caches them in `data/interim/`, and `scripts/plot_marriage.py`, which draws them; see the [post](https://www.allendowney.com/blog/2026/12/01/still-marrying-later-update-with-new-data/) and its source, `jb/marriage_2024_2025.md`. The notebook stays as a record of the earlier analysis. Its estimates use the same method, but its figures differ from the published ones: the intervals are 84% rather than 90%, the curves are estimated over ages 13–55 rather than 14–46, and the styling is older. The figures it saves, `marriage_female23.png` and `marriage_male23.png`, are not the published ones.
+
 ```{code-cell} ipython3
 %load_ext autoreload
 %autoreload 2
@@ -31,12 +33,6 @@ from nsfg.utils import value_counts
 from nsfg.utils import remove_spines
 
 from empiricaldist import Cdf
-```
-
-```{code-cell} ipython3
-# Make the figures smaller to save some screen real estate.
-plt.rcParams["figure.dpi"] = 75
-plt.rcParams["figure.figsize"] = [5, 3.7]
 ```
 
 ```{code-cell} ipython3
@@ -265,23 +261,3 @@ plot_estimates(
 )
 plt.savefig(FIGURES / "marriage_male23.png", dpi=300)
 ```
-
-
-## Questions from readers
-
-### Is death treated as censoring, or as a competing risk?
-
-Neither, exactly. The NSFG is a retrospective survey of people alive, and living in households, at the interview, so nobody in the data died before being observed. Each respondent's history runs from birth to their age at the interview, and the only right censoring is the interview itself. The curves above are design-weighted Kaplan-Meier estimates of age at first marriage, by decade of birth, censored at the interview.
-
-So the estimate at age $x$ is the share ever married by $x$ among people who lived to be interviewed at $x$ or older, the same population the census proportion ever married describes. It is not a cumulative incidence over the whole birth cohort with death as a competing risk, which would count people who died unmarried before $x$ and come out lower.
-
-Over these ages the difference is small. In NCHS's 2019 US life tables, of people alive at 15, 2.6% of women and 5.2% of men die before 45, and 0.7% and 1.8% before 30, when most first marriages have happened:
-
-| 2019 life table | Alive at 15 | Alive at 30 | Alive at 45 | Die 15–30 | Die 15–45 |
-|---|---|---|---|---|---|
-| Women | 99,296 | 98,594 | 96,748 | 0.7% | 2.6% |
-| Men | 99,140 | 97,371 | 93,974 | 1.8% | 5.2% |
-
-Survivors per 100,000 births, from [United States Life Tables, 2019](https://www.cdc.gov/nchs/data/nvsr/nvsr70/nvsr70-19.pdf), Tables 2 and 3. Only the people who die unmarried would move the estimate, so the gap between the two quantities is smaller than these shares. They are period rates; the cohorts here passed through these ages in earlier decades, when mortality was somewhat higher, but not enough to change the conclusion. 2019 is used rather than a later year to keep out COVID's effect.
-
-The estimate does rely on the usual assumption for retrospective data: that people who died or left the household population before the survey had the same marriage hazard as people like them who were interviewed.
