@@ -57,12 +57,20 @@ class TestSpells:
         assert sp.coarse.all() and sp.category.iloc[0] == 5 and np.isnan(sp.category.iloc[1])
         assert sp.end_year.iloc[0] == 2016 and sp.mar_year.iloc[1] == 2016
 
-    def test_untyped_end_counts_as_dissolution_and_early_cycles_left_out(self):
+    def test_end_dates_and_records_left_out(self):
         sp = spells(frame([
-            dict(cycle=6, cmmarrhx=1100.0, cmintvw=1230.0, mardis01=1150.0),
-            dict(cycle=5, cmmarrhx=1000.0, cmintvw=1150.0),
+            # 2002: an end date without a type counts as separation or divorce
+            dict(cycle=6, cmmarrhx=1100.0, cmintvw=1230.0, mardis01=1150.0, cmmarend=1150.0),
+            # 1982: the end comes from cmmarend
+            dict(cycle=3, cmmarrhx=900.0, cmintvw=992.0, cmmarend=960.0, marend01=3.0),
+            # an end type with no date: left out
+            dict(cycle=3, cmmarrhx=900.0, cmintvw=992.0, marend01=1.0),
+            # an end before the wedding: left out
+            dict(cycle=5, cmmarrhx=1000.0, cmintvw=1150.0, cmmarend=990.0, marend01=2.0),
         ]))
-        assert len(sp) == 1 and sp.ended.iloc[0] == 1
+        assert sp.cycle.tolist() == [6, 3]
+        assert sp.ended.tolist() == [1, 2] and sp.duration.tolist()[1] == 5.0
+        assert sp.attrs["dropped"] == {"end type, no date": 1, "end before wedding": 1}
 
     def test_weights_scaled_by_cycle(self):
         sp = spells(frame([

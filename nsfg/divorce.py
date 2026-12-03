@@ -5,10 +5,17 @@ began, how long it was followed, and how it ended. A marriage leaves the risk
 set when it ends, by separation or divorce or by widowhood, or at the
 interview.
 
-The end date is MARDIS01: the husband's or wife's death, or the earlier of the
-divorce and the date the couple stopped living together. It is in the extracts
-from 2002 only, so women's 1982-1995 cycles are left out until pdt-nsfg
-provides it there (pdt-nsfg #11).
+The end date is NCHS's date for the end of the first marriage: the spouse's
+death, or the earlier of the divorce and the date the couple stopped living
+together. For women it is `cmmarend` (pdt-nsfg's first_marriage_end_date:
+1982 and 1988 DISFIRST, then MARDIS01) through 2013-2015; for men, MARDIS01
+from 2002; from 2015-2017, for both, MARDIS01's year. Women are taken from
+1982, men from 2002.
+
+Records that can't be placed are left out and counted (`spells(...).attrs`):
+an end type with no end date (110 women, all in 1982), which can't be
+censored at the interview because the marriage did end; and an end before the
+wedding (4 women in 1995, where NCHS's own dates disagree).
 
 From cycle 10 the marriage and its end are years, and the birth date is known
 only from the completed age at interview. `spells` keeps what was published
@@ -76,7 +83,7 @@ def spells(df):
         cycle, finalwgt, stratum, psu, weight (scaled to average 1 by cycle)
         interview, cmbirth, cmmarrhx, end_cm   century months; mid-year and
                      the readers' reconstructed birth date where coarse
-        mar_year, end_year, ager, category   as published (category: men's
+        mar_year, end_year, ager, category   as published (category:
                      MAR1DISS from 2015-2017, else NaN)
         decade       decade of marriage, 1960, 1970, ... (from the year, so
                      it doesn't move under imputation)
@@ -86,13 +93,24 @@ def spells(df):
         ended        0 intact at interview, 1 separation or divorce, 2 widowhood
         coarse       the dates are years
     """
-    ever = df[df.evrmarry & df.cmmarrhx.notna() & (df.cycle >= 6)].copy()
+    ever = df[df.evrmarry & df.cmmarrhx.notna()].copy()
     coarse = ever.cycle >= COARSE
+    # the end as a century month where the dates are months, else the year
+    month_end = ever.cmmarend if "cmmarend" in ever else ever.mardis01
+    year_end = ever.mardis01.where(coarse, 1900 + (month_end - 1) // 12)
+    month_end = month_end.where(~coarse)
 
-    # an end date without a type (men in 2002, pdt-nsfg #12) counts as a
-    # separation or divorce: NCHS's own recode, MAREND1, types 2 of the 129
-    # as widowed
-    ended = np.select([ever.marend01 == 3, ever.mardis01.notna()], [2, 1], default=0)
+    typed = ever.marend01.isin([1, 2, 3])
+    dated = year_end.notna()
+    undated = typed & ~dated
+    backwards = (month_end < ever.cmmarrhx) | (year_end < ever.mardat01.where(coarse))
+    dropped = {"end type, no date": int(undated.sum()), "end before wedding": int(backwards.sum())}
+    keep = ~undated & ~backwards
+    ever, coarse, month_end, year_end = ever[keep], coarse[keep], month_end[keep], year_end[keep]
+
+    # an end date without a type (2 men in 2002, 4 women in 1988) counts as a
+    # separation or divorce, as almost all ends do
+    ended = np.select([ever.marend01 == 3, year_end.notna()], [2, 1], default=0)
     category = ever.mar1diss.where(coarse & ever.mar1diss.between(1, 5))
 
     out = pd.DataFrame(
@@ -105,9 +123,9 @@ def spells(df):
             "interview": ever.cmintvw,
             "cmbirth": ever.cmbirth,
             "cmmarrhx": ever.cmmarrhx,
-            "end_cm": ever.mardis01.where(~coarse, _mid_year(ever.mardis01)),
+            "end_cm": month_end.where(~coarse, _mid_year(year_end)),
             "mar_year": ever.mardat01.where(coarse, 1900 + (ever.cmmarrhx - 1) // 12),
-            "end_year": ever.mardis01.where(coarse, 1900 + (ever.mardis01 - 1) // 12),
+            "end_year": year_end,
             "ager": np.floor(ever.ager),
             "category": category,
             "ended": ended,
@@ -117,7 +135,9 @@ def spells(df):
     out["decade"] = (out.mar_year // 10 * 10).astype(int)
     # weights scaled to average 1 within each cycle, as nsfg.design pools them
     out["weight"] = out.finalwgt / out.groupby("cycle").finalwgt.transform("mean")
-    return _derive(out).reset_index(drop=True)
+    out = _derive(out).reset_index(drop=True)
+    out.attrs["dropped"] = dropped
+    return out
 
 
 def coarsen_spells(sp, categories=True):

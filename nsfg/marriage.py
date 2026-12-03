@@ -69,7 +69,9 @@ FEMALE = {
     # pdt-nsfg's derived variables, every release: 1982 and 1988 recoded
     "evrmarry": "EVRMARRY_H",
     "marend01": "MAREND01_H",  # 1 divorced or annulled, 2 separated, 3 widowed
+    # a century month 1995-2013-2015, then a year
     "mardis01": "MARDIS01",
+    # months 1995-2013-2015, then NCHS's five categories (pdt-nsfg #9, #11)
     "mar1diss": "MAR1DISS",
     # 1982 F21_1CM_H and 1988 F26M1MO_H (decoded), 1995 DIVDATH1, 2002-2013-2015
     # CMDIVORCX; NaN from 2015-2017, which publishes no divorce date (MARDIS01
@@ -98,8 +100,14 @@ FEMALE = {
     "educat": "EDUCAT",
     "ftfmode": "FTFMODE",
     "mar2p": "MAR2P",
-    # when the first husband and R stopped living together, 1982-1995
+    # when the first husband and R stopped living together, 1982-1995: asked
+    # of separated women in 1982 and 1988 and of divorced women in 1995
     "cmstphsbx": "first_separation_date",
+    # when the first marriage ended: the husband's death, or the earlier of
+    # the divorce and the date they stopped living together. 1982 and 1988
+    # DISFIRST, 1995-2013-2015 MARDIS01 (pdt-nsfg #11); from 2015-2017 only
+    # the year, in mardis01
+    "cmmarend": "first_marriage_end_date",
 }
 
 # Where an earlier release asks the same thing under a variable of its own,
@@ -120,7 +128,7 @@ MALE = {
     # a century month through 2013-2015, then a year; first_marriage_date
     # leaves out the years
     "mardat01": "MARDAT01",
-    # pdt-nsfg's derived variable: 2002's MARREND4 recoded
+    # pdt-nsfg's derived variable: 2002's MAREND1, NCHS's own recode (#12)
     "marend01": "MAREND01_H",  # 1 divorced or annulled, 2 separated, 3 widowed
     "marrend4": "MARREND4",
     "mar1diss": "MAR1DISS",
