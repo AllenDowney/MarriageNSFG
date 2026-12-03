@@ -330,7 +330,7 @@ The comparison with 2017, if done, changes one thing at a time, so each change c
 - When a couple separated more than once before the marriage ended, which separation does the date record? (Finding 10.)
 - Does the tilt stay small once the 1982–1995 cycles add older marriages to the early cohorts? (With joint draws in place of mid-year dates it does; [Stage 3 results](#stage-3-results).)
 - Is the downward bias of uniform-within-year draws, 0.1–0.4 points, worth correcting with the month distribution of weddings and separations from the month-level cycles?
-- The survey cycles disagree beyond sampling error for 1990s marriages, with the 2011–2015 cycles high for women. Should the published intervals carry a between-cycle variance component, and what makes those cycles differ?
+- The survey cycles disagree beyond sampling error for 1990s marriages, with the 2011–2015 cycles high for women. What makes those cycles differ? (Decided 2026-12-03: the published intervals stay as they are, with the caveat stated in the notebook and here.)
 
 ## Relation to other tasks
 

@@ -10,7 +10,7 @@ Open:
 
 - Task 22: Read the NSFG through pdt-nsfg — done but for one workaround. `load_nsfg` masks the zeros that pdt-nsfg #8 (`missing_by` on a concept leaking onto its member variables) puts in men's plain TIMESMAR and EVRCHILN. When #8 is fixed: bump the pin, delete the masking, and check the frame hashes.
 - Task 23: A Bayesian model of first-marriage rates by cohort — proposed, not started. An RW2 over age for each cohort's log hazard, after OvertonParadox's, with the coarse dates in the likelihood. Design in `planning/bayesian_hazard.md`, revised after one external review.
-- Task 25: Update the divorce analysis — all six stages done (2026-12-03): estimates, figures and `notebooks/divorce.md`, women from 1982 and men from 2002. Open: survey cycles disagree beyond sampling error for 1990s marriages (2011–2015 high for women); whether intervals should carry that. Divorce adds selection by the survey's age limits and competing risks (widowhood) to what the marriage analysis does. Design in `planning/divorce_update.md`.
+- Task 25: Update the divorce analysis — all six stages done (2026-12-03): estimates, figures and `notebooks/divorce.md`, women from 1982 and men from 2002. Survey cycles disagree beyond sampling error for 1990s marriages (2011–2015 high for women); decided to note it and leave the intervals unchanged. Divorce adds selection by the survey's age limits and competing risks (widowhood) to what the marriage analysis does. Design in `planning/divorce_update.md`.
 
 Done:
 
