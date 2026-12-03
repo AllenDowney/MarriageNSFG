@@ -228,12 +228,32 @@ So the estimates use the joint draw. Men's records have the category; women's wi
 
 **Not done here:** calibration of the intervals from Rubin's rules, which needs the design-based variance (stage 4) and resampled PSUs, since coarsening the same data again is deterministic.
 
+## Stage 4 results
+
+`Design.cumulative_incidence` gives the weighted Aalen–Johansen estimate with a design-based standard error, from its influence function (derived in `nsfg.design._aj_influence`) summed over PSUs, as `km` does. `Design.standardized_incidence` combines the estimates within bands with fixed reference shares, keeping the covariance between bands that share PSUs. `nsfg.divorce.incidence_curves` runs both over imputations of the coarse dates and combines them by Rubin's rules: the marginal estimate, one minus Kaplan-Meier with widowhood censored, each band, and the under-30 and three-band standardized estimates, by decade of marriage.
+
+**Tests** (`tests/test_design.py`, `tests/test_divorce.py`). R's `survey` has no competing-risk estimator, and R isn't installed here, so instead:
+
+- With one cause the estimate and its standard error equal `km`'s, which is checked against R's `svykm` to machine precision.
+- The influence function equals the finite-difference derivative of the estimate with respect to each unit's weight, with ties and two causes.
+- Standardizing over one stratum gives the estimate itself, and over two gives their weighted sum, with a variance that is not the sum of the parts.
+- Month-level data have no imputation variance; coarse data have some.
+
+**Jackknife** (`scripts/check_divorce_variance.py`): on the month-level cycles, the linearized standard error over a delete-one-PSU jackknife, for the marginal and under-30 estimates by decade at 1 to 15 years, is 0.97–1.01 for women and 0.98–1.01 for men.
+
+**Calibration** (the same script, 200 PSU resamples of the month-level cycles, each coarsened, imputed 20 times by the joint draw and combined): 90% intervals cover the full sample's real-date estimate in 88% of resamples for women and 89% for men, the same as the real-date intervals on the same resamples (88% and 89%). So the coarse dates cost nothing in coverage. Two details:
+
+- Rubin's between-imputation variance overstates the scatter of the imputed estimate around the same resample's real-date estimate, by a factor of about 1.5 on average (observed over predicted sd 0.62 for women, 0.68 for men) and about 3 in the first two years. The intervals are conservative for the imputation part, which is small next to the sampling variance.
+- The stage 3 bias of the uniform-within-year draws shows here too, -0.1 points on average and up to -0.5 in some cells. It is not in the variance, but it is a fraction of the standard error (0.6–2.5 points).
+
+**Competing risks against censoring** (all cycles, 10 joint imputations): one minus Kaplan-Meier with widowhood censored runs above the Aalen–Johansen estimate by 0.03–0.6 points for women and 0.01–0.17 for men, growing with duration and largest for the 1980s marriages, and always less than half a standard error. Widowhood is rare at these ages. The Aalen–Johansen estimate stays the primary one, because it is the right quantity, and the difference is reported once.
+
 ## Plan
 
 1. **Data semantics and availability.** pdt-nsfg #9 and #10 (fixed, data-2026-12-02); stop filling `cmdivorcx` from MARDIS01 (done, 2026-12-02); the separation and widowhood definitions (findings 6, 7 and 10); men's and women's end codes compared (finding 8); feasibility checks (finding 9); the availability matrix (`scripts/divorce_availability.py`). Left: the end date for 1982–1995 and the categorical MAR1DISS (pdt-nsfg #11), men's 2002 end type (#12), then `mardis01` filled for 1982–1995 in its own commit with the hash comparison.
 2. **Selection and support.** The age-at-marriage composition of the risk sets by duration, marriage cohort and cycle, and the support measures. Deliverable: the diagnostics that set the estimation and reporting strategy. Done for 2002 on, 2026-12-02 ([Stage 2 results](#stage-2-results)); to rerun with the 1982–1995 cycles (#11) and after stage 3's date imputation.
 3. **Date imputation.** Joint constrained draws in `nsfg/intervals.py`, tested on the cases above, and the coarsening experiment against the alternatives. Done 2026-12-02 ([Stage 3 results](#stage-3-results)), except calibration, which moves to stage 4.
-4. **Competing risks.** Weighted Aalen–Johansen with design-based variance in `nsfg/design.py`, tested on constant hazards, against `survfit`, and against replicate-weight or jackknife variances; compared with censored Kaplan-Meier. The point estimate exists (`nsfg.divorce.cumulative_incidence`, tested on constant hazards); stage 4 adds the variance, and then the calibration check of stage 3: coarsen bootstrap resamples of PSUs and count how often the intervals cover the real-date estimate.
+4. **Competing risks.** Weighted Aalen–Johansen with design-based variance in `nsfg/design.py`, tested on constant hazards, against `survfit`, and against replicate-weight or jackknife variances; compared with censored Kaplan-Meier. Done 2026-12-02 ([Stage 4 results](#stage-4-results)), with stage 3's calibration check.
 5. **Estimates.** Marginal, age-specific and age-standardized cumulative incidence by decade of marriage, women and men, with the support limits; `scripts/estimate_divorce.py`, figures in `figures/`, and `notebooks/divorce.md` replacing the archived notebook, which stays as a record. The first result that could be published.
 6. **Secondary analyses.** Legal divorce through 2013–2015; birth cohorts; sensitivity to pooling, to marriage year within decade and to the standardization; the comparison with 2017.
 
@@ -267,3 +287,5 @@ Stage 1, the same day, corrected two findings: there is a date for the end of th
 Stage 2, the same day, measured the selection from 2002 on and fixed the reporting rule; the age-limit question moved from Questions to [Stage 2 results](#stage-2-results).
 
 Stage 3, the same day, built the joint date draw and the coarsening experiment; the joint draw with the MAR1DISS category is adopted, midpoint dates rejected.
+
+Stage 4, the same day, added the design-based variance of the Aalen–Johansen and standardized estimates, checked it against `km`, finite differences and a PSU jackknife, and found the imputed intervals as well calibrated as the real-date ones.

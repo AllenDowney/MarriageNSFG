@@ -19,12 +19,16 @@ coarsening experiment compares (`scripts/check_divorce_coarsening.py`).
 `coarsen_spells` turns month-level spells into what cycle 10 would publish, for
 that experiment.
 
-`cumulative_incidence` is the weighted Aalen-Johansen point estimate; its
-design-based variance is stage 4.
+`cumulative_incidence` is the weighted Aalen-Johansen point estimate;
+`incidence_curves` adds the design-based variance (`nsfg.design`) and combines
+imputations by Rubin's rules (stage 4).
 """
+
+import warnings
 
 import numpy as np
 import pandas as pd
+from scipy.stats import t as student_t
 
 from nsfg.intervals import _year_window, draw_marriage_dates, mar1diss_category
 from nsfg.marriage import RECONSTRUCTED, RELEASE_CYCLE
@@ -40,6 +44,12 @@ AGE_LABELS = ["<20", "20-24", "25-29", "30+"]
 AGE_LIMIT = {cycle: 44 if cycle < COARSE else 49 for cycle in RELEASE_CYCLE.values()}
 
 METHODS = ["midpoint", "uniform", "triangular", "joint"]
+
+# standardization schemes (stage 2): merged bands and the bands they hold
+SCHEMES = {
+    "under 30": {"<25": ["<20", "20-24"], "25-29": ["25-29"]},
+    "three bands": {"<25": ["<20", "20-24"], "25-29": ["25-29"], "30+": ["30+"]},
+}
 
 
 def _mid_year(year):
@@ -87,6 +97,7 @@ def spells(df):
 
     out = pd.DataFrame(
         {
+            "caseid": ever.caseid,
             "cycle": ever.cycle,
             "finalwgt": ever.finalwgt,
             "stratum": ever.stratum,
@@ -234,4 +245,96 @@ def cumulative_incidence(duration, ended, weight, grid):
     return pd.DataFrame(
         {"F_D": pick(F_D, 0.0), "F_W": pick(F_W, 0.0), "S": pick(surv, 1.0)},
         index=pd.Index(grid, name="t"),
+    )
+
+
+def _estimates(sp, grid, decades, conf):
+    """Every estimate for one set of spells, with its design-based se.
+
+    returns: DataFrame indexed by (estimate, decade, t): fraction, se, at_risk
+    """
+    from nsfg.design import Design
+
+    design = Design(sp.reset_index(drop=True))
+    df = design.df
+    mask = df.decade.isin(decades).to_numpy()
+    frames = {}
+    frames["marginal"] = design.cumulative_incidence(
+        "duration", "ended", grid, by="decade", conf=conf, mask=mask, min_at_risk=1
+    )
+    df["_dissolved"] = df.ended == 1
+    km = design.km("duration", "_dissolved", grid, by="decade", conf=conf, mask=mask, min_at_risk=1)
+    frames["1 - KM, widowhood censored"] = km
+    for band in AGE_LABELS:
+        frames[f"band {band}"] = design.cumulative_incidence(
+            "duration", "ended", grid, by="decade", conf=conf,
+            mask=mask & (df.band == band).to_numpy(), min_at_risk=1,
+        )
+    for name, scheme in SCHEMES.items():
+        merged = {b: m for m, members in scheme.items() for b in members}
+        df["_std"] = df.band.astype(object).map(merged)
+        counts = df[df._std.notna()].groupby("_std").weight.sum()
+        reference = (counts / counts.sum()).to_dict()
+        frames[name] = design.standardized_incidence(
+            "duration", "ended", grid, "_std", reference, by="decade", conf=conf,
+            mask=mask, min_at_risk=1,
+        )
+    out = pd.concat(frames, names=["estimate"])[["fraction", "se", "at_risk"]]
+    return out
+
+
+def incidence_curves(sp, n_imputations=20, rng=None, grid=None, decades=None,
+                     method="joint", conf=0.90):
+    """Cumulative incidence of separation or divorce by decade of marriage,
+    with design-based intervals that carry the uncertainty in coarse dates.
+
+    Each imputation draws the coarse dates (`impute`) and computes, with
+    `nsfg.design`: the marginal Aalen-Johansen estimate; one minus Kaplan-Meier
+    with widowhood censored, for comparison; the estimate within each band of
+    age at marriage; and the standardized estimates of SCHEMES, with the
+    pooled distribution of their bands as reference. The draws are combined
+    by Rubin's rules, as in `nsfg.intervals.design_curves`.
+
+    sp: spells
+    returns: DataFrame indexed by (estimate, decade, t): fraction, se, low,
+        high, at_risk (fewest at risk over the draws), dof, and
+        imputation_var, the part of se**2 from the draws ((1 + 1/M) B)
+    """
+    from nsfg.design import Design
+
+    rng = np.random.default_rng() if rng is None else rng
+    grid = np.arange(0, 31) if grid is None else np.asarray(grid, float)
+    decades = sorted(sp.decade.unique()) if decades is None else decades
+    draws = 1 if method == "midpoint" else n_imputations
+    results = [_estimates(impute(sp, rng, method), grid, decades, conf) for _ in range(draws)]
+    index = results[0].index
+    for r in results[1:]:
+        index = index.union(r.index)
+    F = np.array([r.reindex(index).fraction for r in results])
+    V = np.array([r.reindex(index).se ** 2 for r in results])
+    n = np.array([r.reindex(index).at_risk for r in results])
+    M = len(results)
+    dof = Design(sp.reset_index(drop=True)).dof
+    with np.errstate(invalid="ignore", divide="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        Q = np.nanmean(F, axis=0)
+        U = np.nanmean(V, axis=0)
+        B = np.nanvar(F, axis=0, ddof=1) if M > 1 else np.zeros_like(Q)
+        T = U + (1 + 1 / M) * B
+        r = (1 + 1 / M) * B / U
+        nu = np.where(r > 0, (M - 1) * (1 + 1 / r) ** 2, np.inf)
+        nu = np.minimum(nu, dof)
+    q = student_t.ppf(1 - (1 - conf) / 2, nu)
+    se = np.sqrt(T)
+    return pd.DataFrame(
+        {
+            "fraction": Q,
+            "se": se,
+            "low": np.clip(Q - q * se, 0, 1),
+            "high": np.clip(Q + q * se, 0, 1),
+            "at_risk": np.nanmin(np.where(np.isnan(F), np.nan, n), axis=0),
+            "dof": nu,
+            "imputation_var": (1 + 1 / M) * B,
+        },
+        index=index,
     )

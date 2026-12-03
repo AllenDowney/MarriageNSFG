@@ -176,3 +176,70 @@ def test_km_group_with_no_events(sample):
     assert (k.loc[1, "fraction"] == 0).all()
     assert (k.loc[1, "se"] == 0).all()
     assert (k.loc[0, "fraction"] > 0).all()
+
+
+class TestCumulativeIncidence:
+    """Aalen-Johansen with design-based variance (Task 25). No R reference
+    exists (R's survey has no competing-risk estimator), so: with one cause it
+    must be `km`, which is checked against R above; its influence function
+    must be the derivative of the estimate; and standardizing over one
+    stratum must change nothing."""
+
+    def test_one_cause_is_km(self, sample):
+        design = Design(sample)
+        sample = sample.assign(ended=sample.observed.astype(int))
+        design.df = sample
+        k = design.km("duration", "observed", GRID, by="group", min_at_risk=1)
+        a = design.cumulative_incidence("duration", "ended", GRID, by="group", min_at_risk=1)
+        np.testing.assert_allclose(a["fraction"], k["fraction"], rtol=1e-12)
+        np.testing.assert_allclose(a["se"], k["se"], rtol=1e-10)
+
+    def test_influence_is_the_derivative(self):
+        from nsfg.design import _aj_influence
+
+        rs = np.random.RandomState(4)
+        n = 60
+        T = np.round(rs.exponential(10, n), 1)  # with ties
+        E = rs.choice([0, 1, 2], n, p=[0.4, 0.4, 0.2])
+        w = rs.lognormal(0, 0.5, n)
+        grid = np.array([2.0, 5.0, 10.0, 20.0])
+        F, infl, _ = _aj_influence(T, E, w, grid, cause=1)
+        eps = 1e-6
+        for i in range(n):
+            w2 = w.copy()
+            w2[i] += eps
+            F2, _, _ = _aj_influence(T, E, w2, grid, cause=1)
+            np.testing.assert_allclose((F2 - F) / eps, infl[i], atol=1e-5)
+
+    def test_point_estimate_matches_divorce_module(self):
+        from nsfg.design import _aj_influence
+        from nsfg.divorce import cumulative_incidence
+
+        rs = np.random.RandomState(5)
+        T, E, w = rs.exponential(10, 200), rs.choice([0, 1, 2], 200), rs.lognormal(0, 0.5, 200)
+        grid = [1.0, 5.0, 15.0]
+        F, _, _ = _aj_influence(T, E, w, grid, cause=2)
+        np.testing.assert_allclose(F, cumulative_incidence(T, E, w, grid).F_W)
+
+    def test_standardized_over_one_stratum_is_the_estimate(self, sample):
+        sample = sample.assign(ended=sample.observed.astype(int), band="all")
+        design = Design(sample)
+        a = design.cumulative_incidence("duration", "ended", GRID, by="group", min_at_risk=1)
+        s = design.standardized_incidence(
+            "duration", "ended", GRID, "band", {"all": 1.0}, by="group", min_at_risk=1
+        )
+        np.testing.assert_allclose(s["fraction"], a["fraction"])
+        np.testing.assert_allclose(s["se"], a["se"])
+
+    def test_standardized_is_the_weighted_sum(self, sample):
+        sample = sample.assign(ended=sample.observed.astype(int))
+        design = Design(sample)
+        by_group = design.cumulative_incidence("duration", "ended", GRID, by="group", min_at_risk=1)
+        s = design.standardized_incidence(
+            "duration", "ended", GRID, "group", {0: 0.3, 1: 0.7}, min_at_risk=1
+        )
+        expected = 0.3 * by_group.loc[0, "fraction"] + 0.7 * by_group.loc[1, "fraction"]
+        np.testing.assert_allclose(s["fraction"], expected)
+        # the groups share PSUs, so the variance is not the sum of the parts
+        independent = np.sqrt(0.09 * by_group.loc[0, "se"] ** 2 + 0.49 * by_group.loc[1, "se"] ** 2)
+        assert not np.allclose(s["se"], independent)

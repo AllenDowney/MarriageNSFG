@@ -29,6 +29,7 @@ Usage:
     design = Design(df)
     design.mean("parity", by=["age_group", "birth_index"])
     design.km("duration", "observed", grid, by="birth_index")
+    design.cumulative_incidence("duration", "ended", grid, by="decade")
 """
 
 import numpy as np
@@ -246,6 +247,90 @@ class Design:
         return pd.concat(frames)
 
 
+    def _incidence_groups(self, duration, ended, by, mask):
+        df = self.df
+        ok = df[[duration, ended]].notna().all(axis=1).to_numpy() & ~np.isnan(self.weight)
+        if mask is not None:
+            ok &= np.asarray(mask, dtype=bool)
+        if by is None:
+            return [(None, np.flatnonzero(ok))]
+        return [
+            (key, np.flatnonzero(ok & (df[by] == key).to_numpy()))
+            for key in np.sort(df.loc[ok, by].dropna().unique())
+        ]
+
+    def cumulative_incidence(
+        self, duration, ended, grid, by=None, cause=1, conf=0.84, mask=None, min_at_risk=10
+    ):
+        """Weighted Aalen-Johansen cumulative incidence of one cause of exit,
+        with competing causes, by each duration in `grid` (Task 25).
+
+        The standard error comes from the estimate's influence function
+        (`_aj_influence`), summed over PSUs as in `mean` and `km`. With no
+        competing cause it is one minus the product-limit curve, and its
+        standard error is `km`'s.
+
+        ended: 0 censored, 1, 2, ... the cause of exit
+        returns: DataFrame indexed by (by, t), or t: fraction, se, low, high,
+            at_risk (unweighted)
+        """
+        grid = np.asarray(grid, dtype=float)
+        q = self.quantile(conf)
+        frames = []
+        for key, rows in self._incidence_groups(duration, ended, by, mask):
+            T = self.df[duration].to_numpy(float)[rows]
+            E = self.df[ended].to_numpy(int)[rows]
+            w = self.weight[rows]
+            F, infl, at_risk_n = _aj_influence(T, E, w, grid, cause)
+            v, _ = self.variance(w[:, None] * infl, rows)
+            frames.append(_curve_frame(F, np.sqrt(v), at_risk_n, grid, q, min_at_risk, by, key))
+        return pd.concat(frames) if frames else _empty_curve(by)
+
+    def standardized_incidence(
+        self, duration, ended, grid, stratum, reference, by=None, cause=1, conf=0.84,
+        mask=None, min_at_risk=10,
+    ):
+        """Cumulative incidence standardized over `stratum` (bands of age at
+        marriage): sum over strata a of reference[a] * F_a(t), with F_a the
+        Aalen-Johansen estimate within the stratum. The reference shares are
+        fixed, so the variance is that of a fixed linear combination; it keeps
+        the covariance between strata, whose respondents share PSUs, by
+        summing their influences before the PSU totals.
+
+        stratum: column naming each respondent's stratum
+        reference: {stratum: share}, summing to 1; respondents in other
+            strata are left out
+        returns: DataFrame like `cumulative_incidence`'s; at_risk is the
+            smallest stratum's
+        """
+        grid = np.asarray(grid, dtype=float)
+        q = self.quantile(conf)
+        labels = self.df[stratum].astype(object).to_numpy()
+        frames = []
+        for key, rows in self._incidence_groups(duration, ended, by, mask):
+            T_all = self.df[duration].to_numpy(float)[rows]
+            E_all = self.df[ended].to_numpy(int)[rows]
+            w_all = self.weight[rows]
+            lab = labels[rows]
+            F = np.zeros(len(grid))
+            u = np.zeros((len(rows), len(grid)))
+            at_risk = np.full(len(grid), np.iinfo(np.int64).max)
+            for a, share in reference.items():
+                sel = lab == a
+                if not sel.any():
+                    F[:] = np.nan
+                    at_risk[:] = 0
+                    continue
+                F_a, infl, n_a = _aj_influence(T_all[sel], E_all[sel], w_all[sel], grid, cause)
+                F = F + share * F_a
+                u[sel] = share * w_all[sel, None] * infl
+                at_risk = np.minimum(at_risk, n_a)
+            keep = np.isin(lab, list(reference))
+            v, _ = self.variance(u[keep], rows[keep])
+            frames.append(_curve_frame(F, np.sqrt(v), at_risk, grid, q, min_at_risk, by, key))
+        return pd.concat(frames) if frames else _empty_curve(by)
+
+
 def _km_influence(T, E, w, grid, breslow=False):
     """Weighted KM survival at `grid`, each unit's influence on it, and the
     unweighted number still at risk at each grid age."""
@@ -281,6 +366,83 @@ def _km_influence(T, E, w, grid, breslow=False):
     )
     at_risk_n = len(T) - np.searchsorted(Ts, grid, "left")
     return S_g, S_g[None, :] * (yterm - dterm), at_risk_n
+
+
+def _empty_curve(by):
+    """No respondents in the selection: no rows, the usual columns."""
+    names = ["t"] if by is None else [by, "t"]
+    index = pd.MultiIndex.from_arrays([[]] * len(names), names=names) if by else pd.Index([], name="t")
+    return pd.DataFrame(columns=["fraction", "se", "low", "high", "at_risk"], index=index, dtype=float)
+
+
+def _curve_frame(F, se, at_risk, grid, q, min_at_risk, by, key):
+    f = pd.DataFrame(
+        {
+            "fraction": F,
+            "se": se,
+            "low": np.clip(F - q * se, 0, 1),
+            "high": np.clip(F + q * se, 0, 1),
+            "at_risk": at_risk,
+        },
+        index=pd.Index(grid, name="t"),
+    )
+    if min_at_risk:
+        f = f[f["at_risk"] >= min_at_risk]
+    if by is not None:
+        f = pd.concat({key: f}, names=[by])
+    return f
+
+
+def _aj_influence(T, E, w, grid, cause=1):
+    """Weighted Aalen-Johansen cumulative incidence of `cause` at `grid`, each
+    unit's influence on it, and the unweighted number still at risk.
+
+    With exit times t_k, weighted risk set Y_k, all-cause hazard h_k and
+    cause hazard h1_k, survival S_k = prod (1 - h_j) and F(t) = sum over
+    t_k <= t of S_{k-1} h1_k. Differentiating with respect to unit i's weight,
+
+        dF(G) = sum over k <= G of
+                S_{k-1} dh1_k - (F(G) - F_k) dh_k / (1 - h_k),
+
+    with dh1_k = (dN1_ik - Y_ik h1_k) / Y_k and dh_k likewise for any cause.
+    The terms in Y_ik run over the times unit i is at risk, so they are
+    cumulative sums read at the earlier of its own time and G; the terms in
+    dN_ik are its own exit. An all-cause hazard of 1 contributes nothing, as
+    in `_km_influence`.
+
+    T: exit times; E: 0 censored, else the cause; w: weights
+    returns: (F at grid, influence of shape (len(T), len(grid)), at risk)
+    """
+    T = np.asarray(T, float)
+    E = np.asarray(E)
+    grid = np.asarray(grid, float)
+    times, own = np.unique(T, return_inverse=True)
+    k = len(times)
+    total = np.bincount(own, weights=w, minlength=k)
+    Y = total[::-1].cumsum()[::-1]
+    d = np.bincount(own, weights=w * (E > 0), minlength=k)
+    d1 = np.bincount(own, weights=w * (E == cause), minlength=k)
+    h, h1 = d / Y, d1 / Y
+    S = np.cumprod(1 - h)
+    S_prev = np.concatenate([[1.0], S[:-1]])
+    F = np.cumsum(S_prev * h1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        inv = np.where(h < 1, 1 / ((1 - h) * Y), 0.0)
+    C1 = np.cumsum(S_prev * h1 / Y)
+    C2 = np.cumsum(h * inv)
+    C3 = np.cumsum(F * h * inv)
+
+    g = np.searchsorted(times, grid, "right") - 1  # last exit time <= each grid point
+    F_g = np.where(g >= 0, F[np.clip(g, 0, None)], 0.0)
+    lim = np.minimum(own[:, None], g[None, :])
+    at = np.clip(lim, 0, None)
+    risk = np.where(lim >= 0, -C1[at] + F_g[None, :] * C2[at] - C3[at], 0.0)
+    jump = (S_prev[own] * (E == cause) / Y[own])[:, None] - (
+        F_g[None, :] - F[own][:, None]
+    ) * ((E > 0) * inv[own])[:, None]
+    jump = np.where(own[:, None] <= g[None, :], jump, 0.0)
+    at_risk_n = len(T) - np.searchsorted(np.sort(T), grid, "left")
+    return F_g, risk + jump, at_risk_n
 
 
 def independent_difference(est1, est2, conf=0.84, dof=None):

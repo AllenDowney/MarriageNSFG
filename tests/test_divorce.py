@@ -9,6 +9,7 @@ from nsfg.divorce import (
     coarsen_spells,
     cumulative_incidence,
     impute,
+    incidence_curves,
     spells,
 )
 from nsfg.intervals import draw_marriage_dates, mar1diss_category
@@ -18,6 +19,7 @@ def frame(rows):
     base = dict(evrmarry=True, finalwgt=1.0, stratum=1.0, psu=1.0, cmbirth=900.0,
                 marend01=np.nan, mardis01=np.nan, mar1diss=np.nan, mardat01=np.nan)
     out = pd.DataFrame([base | r for r in rows])
+    out["caseid"] = np.arange(len(out))
     out["ager"] = np.floor((out.cmintvw - out.cmbirth) / 12)
     return out
 
@@ -187,3 +189,36 @@ class TestCumulativeIncidence:
     def test_weights(self):
         est = cumulative_incidence([1, 2], [1, 0], [3.0, 1.0], [1])
         assert est.F_D.iloc[0] == pytest.approx(0.75)
+
+
+class TestIncidenceCurves:
+    def spells(self, seed=3, n=600):
+        rng = np.random.default_rng(seed)
+        married = cm(1995, 1) + rng.integers(0, 180, n).astype(float)
+        interview = married + rng.integers(12, 160, n)
+        end = married + rng.integers(0, 150, n)
+        ended = end <= interview
+        return spells(frame([
+            dict(cycle=8, cmmarrhx=m, cmintvw=i, cmbirth=m - 240 - k,
+                 mardis01=e if x else np.nan, marend01=1.0 if x else np.nan,
+                 stratum=float(j % 10), psu=float(j // 10 % 2 + 1), finalwgt=float(1 + j % 3))
+            for j, (m, i, e, x, k) in enumerate(
+                zip(married, interview, end, ended, rng.integers(0, 150, n)))
+        ]))
+
+    def test_month_level_has_no_imputation_variance(self):
+        sp = self.spells()
+        c = incidence_curves(sp, 3, np.random.default_rng(0), grid=[1, 5], method="joint")
+        assert np.allclose(c.imputation_var.fillna(0), 0, atol=1e-15)
+        marginal = c.loc["marginal"]
+        expected = cumulative_incidence(
+            sp.duration[sp.decade == 2000], sp.ended[sp.decade == 2000],
+            sp.weight[sp.decade == 2000], [1, 5]).F_D
+        np.testing.assert_allclose(marginal.loc[2000].fraction, expected)
+
+    def test_coarse_draws_add_variance(self):
+        co = coarsen_spells(self.spells())
+        c = incidence_curves(co, 5, np.random.default_rng(0), grid=[1, 5], method="joint")
+        m = c.loc["marginal"]
+        assert (m.imputation_var > 0).any() and (m.se > 0).all()
+        assert (m.low <= m.fraction).all() and (m.fraction <= m.high).all()
