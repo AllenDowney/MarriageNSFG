@@ -26,7 +26,7 @@ import pandas as pd  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from nsfg.paths import FIGURES, interim  # noqa: E402
-from nsfg.style import add_branding, apply_style, cohort_colors, decorate_axes  # noqa: E402
+from nsfg.style import add_branding, apply_style, decorate_axes  # noqa: E402
 
 SEXES = {"female": "Women", "male": "Men"}
 BANDS = [("band <20", "Married before 20"), ("band 20-24", "Married at 20-24"),
@@ -34,6 +34,31 @@ BANDS = [("band <20", "Married before 20"), ("band 20-24", "Married at 20-24"),
 YLABEL = "Percent separated or divorced"
 XLABEL = "Years since first marriage"
 SOURCE = {"female": "NSFG 1982-2025", "male": "NSFG 2002-2025"}
+
+
+# Okabe-Ito colours, which stay distinguishable under the common forms of colour
+# blindness. Each decade has a fixed colour, so a decade looks the same in the
+# women's and men's figures. The 2010s, which carry the argument, get vermillion;
+# the 1970s, whose curve runs close to theirs, get black rather than the
+# Okabe-Ito orange, which is too near vermillion. This is local to the divorce
+# figures; nsfg.style.cohort_colors (plasma) still serves the marriage figures.
+DECADE_COLORS = {
+    1960: "#56B4E9",  # sky blue
+    1970: "#000000",  # black
+    1980: "#009E73",  # bluish green
+    1990: "#CC79A7",  # reddish purple
+    2000: "#0072B2",  # blue
+    2010: "#D55E00",  # vermillion
+    2020: "#E69F00",  # orange
+}
+
+
+def decade_colors(decades):
+    """Map decade -> colour, the same for every figure and both sexes."""
+    missing = set(decades) - set(DECADE_COLORS)
+    if missing:
+        raise ValueError(f"no colour assigned for decades {sorted(missing)}")
+    return {d: DECADE_COLORS[d] for d in decades}
 
 
 def load(sex):
@@ -85,12 +110,12 @@ def plot_bands(df, colors, title, subtitle, outfile):
     for ax in axes[:, 0]:
         ax.set_ylabel("Percent")
     fig.suptitle(title, x=0.02, ha="left", y=0.99)
-    fig.text(0.02, 0.94, subtitle, fontsize=8.5, color="0.35", ha="left")
+    fig.text(0.02, 0.935, subtitle, fontsize=8.5, color="0.35", ha="left", va="top")
     decades = sorted(df[df.estimate.isin([b for b, _ in BANDS])].decade.unique())
     handles = [Line2D([], [], color=colors[d]) for d in decades]
     fig.legend(handles, [f"{d}s" for d in decades], loc="lower left", ncol=len(decades),
-               frameon=False, fontsize=8, bbox_to_anchor=(0.0, 0.0))
-    fig.tight_layout(rect=(0, 0.06, 1, 0.935))
+               frameon=False, fontsize=8, bbox_to_anchor=(0.0, 0.03))
+    fig.tight_layout(rect=(0, 0.09, 1, 0.96))
     fig.text(0.99, 0.01, "allendowney.com/blog", fontsize=8, color="0.4", ha="right",
              va="bottom")
     fig.savefig(FIGURES / outfile)
@@ -101,7 +126,7 @@ def plot_bands(df, colors, title, subtitle, outfile):
 def main():
     apply_style()
     data = {sex: load(sex) for sex in SEXES}
-    colors = cohort_colors(set().union(*(set(d.decade) for d in data.values())))
+    colors = decade_colors(set().union(*(set(d.decade) for d in data.values())))
     for sex, who in SEXES.items():
         df = data[sex]
         plot_one(df, "under 30", colors,
