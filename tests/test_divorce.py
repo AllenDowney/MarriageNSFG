@@ -10,7 +10,9 @@ from nsfg.divorce import (
     cumulative_incidence,
     impute,
     incidence_curves,
+    schemes,
     spells,
+    std_band,
 )
 from nsfg.intervals import draw_marriage_dates, mar1diss_category
 
@@ -230,3 +232,10 @@ class TestIncidenceCurves:
         m = c.loc["marginal"]
         assert (m.imputation_var > 0).any() and (m.se > 0).all()
         assert (m.low <= m.fraction).all() and (m.fraction <= m.high).all()
+
+
+def test_std_band_edges_and_labels():
+    ages = pd.Series([18.0, 20.99, 21.0, 24.99, 25.0, 29.9, 30.0])
+    got = std_band(ages, [0, 21, 25, 30]).fillna("-").tolist()
+    assert got == ["<21", "<21", "21-24", "21-24", "25-29", "25-29", "-"]
+    assert std_band(pd.Series([31.0]), schemes([0, 24, 27, 30])["with 30+"])[0] == "30+"

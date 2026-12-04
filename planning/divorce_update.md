@@ -314,6 +314,47 @@ It matters most for the 2010s, whose 10-year estimate comes only from the 2022�
 
 Then by decade of marriage (step 4) and standardized under 30 (step 5), the published estimates. Counting separation is the largest change, 1.5 to 9 points, largest for the youngest cohorts, whose separations hadn't yet become divorces. Widowhood changes almost nothing. Adding cycles moves the 1980s-born down by 8 points (women) and 3 (men): the cycles to 2017 saw that cohort's marriages only for those who married young, the selection that led to decades of marriage and standardization.
 
+## Revision: finer age bands
+
+Made 2026-12-04, from a question about the blog post: could the 2010s decline come from shifts in age at marriage *within* the two bands? It partly could. Within women's under-25 band, the share married before 20 fell from 53% (1970s) to 17% (2010s), and the mean age at marriage rose from 19.9 to 22.1; within 25–29, from 26.7 to 27.3. Men's under-25 band moved less (under 20: 32% to 10%).
+
+**Checking the bands.** Standardized under 30 at 10 years with finer bands (10 imputations, the pooled mix as reference):
+
+| Women | 1970s | 1980s | 1990s | 2000s | 2010s |
+|---|---|---|---|---|---|
+| <25, 25–29 (stage 2) | 32.8 | 35.8 | 34.7 | 34.3 | 26.2 |
+| <20, 20–24, 25–29 | 31.4 | 35.4 | 35.6 | 36.8 | 30.0 |
+| two-year bands | 31.2 | 35.1 | 35.8 | 37.8 | 31.0 |
+| single years (<18 pooled) | 31.0 | 35.1 | 35.9 | 37.9 | 31.5 |
+
+Two-year and single-year bands agree, so the shift within 25–29 doesn't matter; the shrinking share married before 20 does. Men change by about a point.
+
+**Choosing the bands.** Every split of ages under 30 into three bands was checked against the support rule at 10 years for the 2010s, and against the two-year standardization (the finest that can be estimated) at 5 and 10 years. For men, only splits with the lowest band under 24 or 25 pass. Among the passing splits, the closest at 10 years (women under 21, 21–24, 25–29; men under 24, 24–26, 27–29) lost curves the two bands had: men's 1980s entirely, women's 2020s. The adopted bands (`nsfg.divorce.UNDER_30_EDGES`) keep every decade and come within 1.3 points of the two-year standardization for women and 1.0 for men:
+
+- women: under 22, 22–24, 25–29
+- men: under 24, 24–25, 26–29
+
+The bands of the age-specific estimates and figures (<20, 20–24, 25–29, 30+) are unchanged; so are the stage 3 and 4 checks, which were run with the two bands and are pinned to them.
+
+**Results**, standardized under 30, by 10 years, 90% intervals:
+
+| Married in | Women | Men |
+|---|---|---|
+| 1960s | 23.9 (21.2–26.7) | |
+| 1970s | 31.7 (30.3–33.2) | |
+| 1980s | 35.2 (33.5–37.0) | 33.2 (29.0–37.3) |
+| 1990s | 35.4 (34.0–36.8) | 32.8 (31.0–34.6) |
+| 2000s | 36.8 (35.2–38.5) | 29.2 (27.4–31.0) |
+| 2010s | 29.5 (26.6–32.5) | 24.5 (21.0–27.9) |
+
+Reported to 12 years for women's 2010s (13 before), 10 for men's (12), and 1 year for both sexes' 2020s.
+
+- For women, the 2010s are still lower than every decade from the 1970s, but by 7 points against the 2000s rather than 8, and at 30% rather than 26%. The 1980s–2000s rise slowly instead of holding level.
+- Within the same cycles (2022–2025), the 2000s and 2010s: women 34.6% and 28.6%, men 29.6% and 23.8% (`scripts/divorce_secondary.py --only "same cycles"`, now part of the script). The decline within the same surveys is 6 points for both, against 7 and 5 pooled; with the two bands it was 5–6 against 8.
+- Half-decades: women 2005–09 37.5%, 2010–14 29.7%; men 30.5% and 25.1%.
+- Reference mix: the finer bands make the level more sensitive to the mix, up to 8 points for women and 6 for men. The 2010s are the lowest under every mix; the order of the 1980s–2000s depends on it (with the 2010s' mix, women's 1980s 31.3%, 1990s 29.8%, 2000s 29.7%).
+- Pooling across surveys: the cycles still disagree for women's 1990s marriages at 10 years (Q = 11.8 on 4 df, p = 0.02), with the 2011–2015 cycles at 39–41% against 32–33% before and after.
+
 ## Plan
 
 1. **Data semantics and availability.** Done 2026-12-03. pdt-nsfg #9 and #10 (data-2026-12-02), #11 and #12 (data-2026-12-02.1); `cmdivorcx` no longer filled from MARDIS01; the separation and widowhood definitions (findings 6, 7 and 10); end codes compared (finding 8); feasibility (finding 9); the availability matrix (`scripts/divorce_availability.py`). Women's end date from 1982 is the new column `cmmarend` (pdt-nsfg's `first_marriage_end_date`), added in its own commit with a column-by-column comparison: only the expected columns changed, and the marriage cohort tables are byte-identical. `spells` leaves out 110 women in 1982 with an end type and no date, and 4 in 1995 whose end precedes the wedding.
@@ -360,3 +401,5 @@ Stage 4, the same day, added the design-based variance of the Aalen–Johansen a
 Stage 5, 2026-12-03, finished stage 1 with pdt-nsfg #11 and #12, reran stage 2 with the 1982–1995 cycles, and made the estimates, figures and notebook.
 
 Stage 6, 2026-12-03: legal divorce, birth cohorts, half-decades, reference mixes, pooling across surveys (which found between-cycle heterogeneity) and the comparison with 2017.
+
+Revision of 2026-12-04: the standardization moved from two bands under 30 to three, by sex, after a check that the two missed the shift in age at marriage within the under-25 band; see [Revision: finer age bands](#revision-finer-age-bands).

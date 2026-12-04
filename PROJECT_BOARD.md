@@ -10,7 +10,7 @@ Open:
 
 - Task 22: Read the NSFG through pdt-nsfg — done but for one workaround. `load_nsfg` masks the zeros that pdt-nsfg #8 (`missing_by` on a concept leaking onto its member variables) puts in men's plain TIMESMAR and EVRCHILN. When #8 is fixed: bump the pin, delete the masking, and check the frame hashes.
 - Task 23: A Bayesian model of first-marriage rates by cohort — proposed, not started. An RW2 over age for each cohort's log hazard, after OvertonParadox's, with the coarse dates in the likelihood. Design in `planning/bayesian_hazard.md`, revised after one external review.
-- Task 25: Update the divorce analysis — all six stages done (2026-12-03): estimates, figures and `notebooks/divorce.md`, women from 1982 and men from 2002. Survey cycles disagree beyond sampling error for 1990s marriages (2011–2015 high for women); decided to note it and leave the intervals unchanged. Divorce adds selection by the survey's age limits and competing risks (widowhood) to what the marriage analysis does. Design in `planning/divorce_update.md`.
+- Task 25: Update the divorce analysis — all six stages done (2026-12-03): estimates, figures and `notebooks/divorce.md`, women from 1982 and men from 2002. Survey cycles disagree beyond sampling error for 1990s marriages (2011–2015 high for women); decided to note it and leave the intervals unchanged. Revised 2026-12-04 to standardize over three age bands under 30, by sex: the two bands missed the shift in age at marriage within the under-25 band. Divorce adds selection by the survey's age limits and competing risks (widowhood) to what the marriage analysis does. Design in `planning/divorce_update.md`.
 
 Done:
 
@@ -1160,6 +1160,8 @@ The switch moved the published curves by 0.03 points on average and at most 0.64
 ## Task 25: Update the divorce analysis
 
 **Status:** All six stages done (2026-12-02 and 03). Planned 2026-12-02 and revised after one external review. pdt-nsfg fixed #9 and #10 (data-2026-12-02) and #11 and #12 (data-2026-12-02.1), which is pinned. Estimates in `notebooks/divorce.md`; design and results in `planning/divorce_update.md`.
+
+**Revision (2026-12-04):** asked whether the 2010s decline could come from age shifts within the two standardization bands (<25, 25–29). Partly: within women's under-25 band, the share married before 20 fell from 53% to 17%. Now standardized over three bands under 30, chosen for support to 10 years in the 2010s without losing a decade and closeness to two-year bands: women <22, 22–24, 25–29; men <24, 24–25, 26–29 (`nsfg.divorce.UNDER_30_EDGES`). Women's 2010s by 10 years 29.5% against 36.8% for the 2000s (were 26.3% and 34.2%); men's 24.5% against 29.2% (23.8%, 29.0%). Within the 2022–2025 cycles the decline is 6 points for both. Details in the plan's "Revision: finer age bands".
 
 The divorce analysis was written in January 2017 (600babe, 88ddc48) and archived in Task 1 as `notebooks/archive/divorce.md`. It used women from 2002–2017 and men from 2006–2015, MAR1DISS as the duration, legal divorce as the event, and the old resampling estimator with propensity matching on age at marriage. Its helpers have since been removed, so it doesn't run, and its results weren't kept.
 

@@ -11,8 +11,10 @@ nsfg.divorce.spells), over imputations of the coarse dates by the joint draw,
     marginal      all first marriages (Aalen-Johansen, widowhood competing)
     1 - KM, widowhood censored   for comparison
     band <20, band 20-24, band 25-29, band 30+   within bands of age at marriage
-    under 30      standardized over the two bands under 30 (under 25, 25-29)
-    three bands   standardized over under 25, 25-29 and 30 and over
+    under 30      standardized over three bands of age at marriage under 30,
+                  by sex (nsfg.divorce.UNDER_30_EDGES): women under 22, 22-24,
+                  25-29; men under 24, 24-25, 26-29
+    with 30+      the same, and 30 and over
 
 with design-based 90% intervals combined by Rubin's rules. Each curve is
 reported to the duration `nsfg.divorce.reporting_limits` allows: the support
@@ -42,7 +44,12 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from nsfg.divorce import incidence_curves, reporting_limits, spells  # noqa: E402
+from nsfg.divorce import (  # noqa: E402
+    UNDER_30_EDGES,
+    incidence_curves,
+    reporting_limits,
+    spells,
+)
 from nsfg.paths import FIGURES, interim  # noqa: E402
 
 SOURCES = {"female": "FemMarriageData.parquet", "male": "MaleMarriageData.parquet"}
@@ -59,8 +66,9 @@ def estimate(sex, n_imputations, n_draws, seed):
     sp = spells(pd.read_parquet(path))
     rng = np.random.default_rng(seed)
     start = time.time()
-    curves = incidence_curves(sp, n_imputations, rng, GRID, DECADES[sex], "joint", 0.90)
-    limits = reporting_limits(sp, rng, n_draws, "joint", DECADES[sex])
+    edges = UNDER_30_EDGES[sex]
+    curves = incidence_curves(sp, n_imputations, rng, GRID, DECADES[sex], "joint", 0.90, edges)
+    limits = reporting_limits(sp, rng, n_draws, "joint", DECADES[sex], edges)
     print(f"\n{sex}: {len(sp)} first marriages, left out {sp.attrs['dropped']}; "
           f"{n_imputations} imputations ({time.time() - start:.0f}s)")
 

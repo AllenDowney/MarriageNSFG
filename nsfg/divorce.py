@@ -52,11 +52,28 @@ AGE_LIMIT = {cycle: 44 if cycle < COARSE else 49 for cycle in RELEASE_CYCLE.valu
 
 METHODS = ["midpoint", "uniform", "triangular", "joint"]
 
-# standardization schemes (stage 2): merged bands and the bands they hold
-SCHEMES = {
-    "under 30": {"<25": ["<20", "20-24"], "25-29": ["25-29"]},
-    "three bands": {"<25": ["<20", "20-24"], "25-29": ["25-29"], "30+": ["30+"]},
-}
+# bands of age at marriage for the standardized estimates, by sex (Task 25,
+# revision of 2026-12-04): splits of ages under 30 into three bands that keep
+# support (the stage 2 rule) to 10 years for marriages in the 2010s and don't
+# lose a decade the two bands had, and come within about a point of
+# standardizing over two-year bands. The two bands first used, under 25 and
+# 25-29, missed the shift toward later ages within the under-25 band, which
+# put women's 2010s about 3 points too low.
+UNDER_30_EDGES = {"female": [0, 22, 25, 30], "male": [0, 24, 26, 30]}
+
+
+def schemes(edges):
+    """The standardization schemes for the under-30 `edges`: name -> edges."""
+    return {"under 30": list(edges), "with 30+": [*edges, np.inf]}
+
+
+def std_band(agemarry, edges):
+    """Band of age at marriage for standardizing over `edges` ("<21",
+    "21-24", ..., "30+"); NaN outside them."""
+    labels = [f"<{edges[1]}"] + [
+        f"{lo}+" if np.isinf(hi) else f"{lo}-{hi - 1}" for lo, hi in zip(edges[1:-1], edges[2:])
+    ]
+    return pd.cut(agemarry, edges, right=False, labels=labels).astype(object)
 
 
 def _mid_year(year):
@@ -274,7 +291,7 @@ def cumulative_incidence(duration, ended, weight, grid):
     )
 
 
-def _estimates(sp, grid, decades, conf):
+def _estimates(sp, grid, decades, conf, edges):
     """Every estimate for one set of spells, with its design-based se.
 
     returns: DataFrame indexed by (estimate, decade, t): fraction, se, at_risk
@@ -296,9 +313,8 @@ def _estimates(sp, grid, decades, conf):
             "duration", "ended", grid, by="decade", conf=conf,
             mask=mask & (df.band == band).to_numpy(), min_at_risk=1,
         )
-    for name, scheme in SCHEMES.items():
-        merged = {b: m for m, members in scheme.items() for b in members}
-        df["_std"] = df.band.astype(object).map(merged)
+    for name, e in schemes(edges).items():
+        df["_std"] = std_band(df.agemarry, e)
         counts = df[df._std.notna()].groupby("_std").weight.sum()
         reference = (counts / counts.sum()).to_dict()
         frames[name] = design.standardized_incidence(
@@ -310,18 +326,20 @@ def _estimates(sp, grid, decades, conf):
 
 
 def incidence_curves(sp, n_imputations=20, rng=None, grid=None, decades=None,
-                     method="joint", conf=0.90):
+                     method="joint", conf=0.90, edges=UNDER_30_EDGES["female"]):
     """Cumulative incidence of separation or divorce by decade of marriage,
     with design-based intervals that carry the uncertainty in coarse dates.
 
     Each imputation draws the coarse dates (`impute`) and computes, with
     `nsfg.design`: the marginal Aalen-Johansen estimate; one minus Kaplan-Meier
     with widowhood censored, for comparison; the estimate within each band of
-    age at marriage; and the standardized estimates of SCHEMES, with the
-    pooled distribution of their bands as reference. The draws are combined
+    age at marriage; and the standardized estimates of `schemes(edges)`,
+    with the pooled distribution of their bands as reference. The draws are combined
     by Rubin's rules, as in `nsfg.intervals.design_curves`.
 
     sp: spells
+    edges: bands of age at marriage under 30 for the standardized
+        estimates, UNDER_30_EDGES of the spells' sex
     returns: DataFrame indexed by (estimate, decade, t): fraction, se, low,
         high, at_risk (fewest at risk over the draws), dof, and
         imputation_var, the part of se**2 from the draws ((1 + 1/M) B)
@@ -330,7 +348,7 @@ def incidence_curves(sp, n_imputations=20, rng=None, grid=None, decades=None,
     grid = np.arange(0, 31) if grid is None else np.asarray(grid, float)
     decades = sorted(sp.decade.unique()) if decades is None else decades
     return over_imputations(
-        sp, lambda im: _estimates(im, grid, decades, conf), n_imputations, rng, method, conf
+        sp, lambda im: _estimates(im, grid, decades, conf, edges), n_imputations, rng, method, conf
     )
 
 
@@ -494,11 +512,6 @@ def selection(sp, min_band=20, decades=DECADES):
     return pd.DataFrame(rows).set_index(["decade", "t"])
 
 
-# for the reporting range: the four bands too, and coarser schemes for where a
-# band runs out of support
-RANGE_SCHEMES = {"four bands": {b: [b] for b in AGE_LABELS}} | SCHEMES
-
-
 def _longest(h):
     """The longest whole-year duration supported in h, None if not even 0."""
     t = -1
@@ -507,22 +520,27 @@ def _longest(h):
     return t if t >= 0 else None
 
 
-def reporting_range(sp, decades=DECADES):
+def reporting_range(sp, decades=DECADES, edges=UNDER_30_EDGES["female"]):
     """The longest supported duration, in whole years, by decade: marginal,
-    each band, and standardized under each scheme (every band supported)."""
+    each band, all four bands, and standardized under each of
+    `schemes(edges)` (every band supported)."""
     rows = []
     for decade in decades:
         g = sp[sp.decade == decade]
         row = {"decade": decade, "marginal": _longest(g)}
         row |= {b: _longest(g[g.band == b]) for b in AGE_LABELS}
-        for name, scheme in RANGE_SCHEMES.items():
-            ranges = [_longest(g[g.band.isin(members)]) for members in scheme.values()]
+        four = [row[b] for b in AGE_LABELS]
+        row["four bands"] = None if None in four else min(four)
+        for name, e in schemes(edges).items():
+            ranges = [_longest(g[(g.agemarry >= lo) & (g.agemarry < hi)])
+                      for lo, hi in zip(e[:-1], e[1:])]
             row[name] = None if None in ranges else min(ranges)
         rows.append(row)
     return pd.DataFrame(rows).set_index("decade")
 
 
-def reporting_limits(sp, rng, n_draws=11, method="joint", decades=DECADES):
+def reporting_limits(sp, rng, n_draws=11, method="joint", decades=DECADES,
+                     edges=UNDER_30_EDGES["female"]):
     """The longest duration each estimate is reported to, by decade, under the
     rules adopted in stage 2, applied over imputations (stage 3):
 
@@ -544,7 +562,7 @@ def reporting_limits(sp, rng, n_draws=11, method="joint", decades=DECADES):
     ranges, tilts = [], []
     for _ in range(n_draws):
         im = impute(sp, rng, method)
-        ranges.append(reporting_range(im, decades).astype(float))
+        ranges.append(reporting_range(im, decades, edges).astype(float))
         tilts.append(selection(im, decades=decades)["hazard ratio"])
     support = pd.concat(ranges).groupby(level=0).median()
     tilt = pd.concat(tilts, axis=1)
@@ -576,7 +594,7 @@ def reporting_limits(sp, rng, n_draws=11, method="joint", decades=DECADES):
         for band in AGE_LABELS:
             rows.append({"estimate": f"band {band}", "decade": decade,
                          "support": s[band], "tilt": np.nan, "limit": s[band]})
-        for name in SCHEMES:
+        for name in schemes(edges):
             rows.append({"estimate": name, "decade": decade,
                          "support": s[name], "tilt": np.nan, "limit": s[name]})
     return pd.DataFrame(rows).set_index(["estimate", "decade"])

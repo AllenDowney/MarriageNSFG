@@ -39,7 +39,6 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from nsfg.divorce import (  # noqa: E402
-    SCHEMES,
     coarsen_spells,
     cumulative_incidence,
     incidence_curves,
@@ -51,13 +50,17 @@ SOURCES = {"female": "FemMarriageData.parquet", "male": "MaleMarriageData.parque
 GRID = [1.0, 2.0, 5.0, 10.0, 15.0]
 DECADES = [1980, 1990, 2000]
 ESTIMATES = ["marginal", "under 30"]
+# the standardization this check was run with (stage 4), before the bands
+# were refined (nsfg.divorce.UNDER_30_EDGES)
+UNDER_30 = {"<25": ["<20", "20-24"], "25-29": ["25-29"]}
+STAGE4_EDGES = [0, 25, 30]
 CONF = 0.90
 
 
 def point(sp, weight):
     """Marginal and under-30 standardized F_D by decade, for given weights."""
     out = {}
-    merged = {b: m for m, members in SCHEMES["under 30"].items() for b in members}
+    merged = {b: m for m, members in UNDER_30.items() for b in members}
     std = sp.band.astype(object).map(merged)
     ref = pd.Series(weight).groupby(std.to_numpy()).sum()
     ref = ref / ref.sum()
@@ -119,14 +122,14 @@ def select(curves):
 
 def calibration(sp, n_resamples, n_imputations, rng):
     month = sp[~sp.coarse]
-    target = select(incidence_curves(month, 1, rng, GRID, DECADES, "midpoint", CONF)).fraction
+    target = select(incidence_curves(month, 1, rng, GRID, DECADES, "midpoint", CONF, STAGE4_EDGES)).fraction
     rows = []
     for _ in range(n_resamples):
         b = resample(month, rng)
-        real = select(incidence_curves(b, 1, rng, GRID, DECADES, "midpoint", CONF))
+        real = select(incidence_curves(b, 1, rng, GRID, DECADES, "midpoint", CONF, STAGE4_EDGES))
         real = real.reindex(target.index)
         imputed = incidence_curves(coarsen_spells(b), n_imputations, rng, GRID, DECADES,
-                                   "joint", CONF)
+                                   "joint", CONF, STAGE4_EDGES)
         imp = select(imputed).reindex(target.index)
         frame = pd.DataFrame({
             "real": real.fraction,
@@ -168,7 +171,7 @@ def main():
         print(f"\n=== {sex}: {len(month)} first marriages with month-level dates")
         if not args.skip_jackknife:
             start = time.time()
-            lin = select(incidence_curves(month, 1, rng, GRID, DECADES, "midpoint", CONF))
+            lin = select(incidence_curves(month, 1, rng, GRID, DECADES, "midpoint", CONF, STAGE4_EDGES))
             jk = jackknife(month)
             table = pd.DataFrame({"estimate": lin.fraction * 100, "linearized se": lin.se * 100,
                                   "jackknife se": jk.reindex(lin.index) * 100})

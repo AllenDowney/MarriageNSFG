@@ -32,23 +32,22 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from nsfg.design import Design  # noqa: E402
-from nsfg.divorce import SCHEMES, over_imputations, spells  # noqa: E402
+from nsfg.divorce import UNDER_30_EDGES, over_imputations, spells, std_band  # noqa: E402
 from nsfg.paths import interim  # noqa: E402
 
 SOURCES = {"female": "FemMarriageData.parquet", "male": "MaleMarriageData.parquet"}
 DIVORCE_DATE = {"female": "cmdivorcx", "male": "cmdivw"}
 MIN_AT_RISK = 50
-UNDER_30 = {b: m for m, members in SCHEMES["under 30"].items() for b in members}
-ANALYSES = ["legal", "birth", "pooling", "halves", "reference", "2017"]
+ANALYSES = ["legal", "birth", "pooling", "same cycles", "halves", "reference", "2017"]
 
 
-def estimate(sp, by, grid, kind="aj", event="ended", reference=None):
+def estimate(sp, by, grid, kind="aj", event="ended", reference=None, edges=None):
     """One imputation's estimate by `by` at `grid`.
 
     kind: "aj" (Aalen-Johansen, cause 1 of `event`), "km" (one minus
         Kaplan-Meier of event == 1, everything else censored), or "under 30"
-        (standardized over the under-30 bands with `reference`, or the
-        pooled mix of the spells given)
+        (standardized over the under-30 bands `edges`, UNDER_30_EDGES of the
+        sex, with `reference`, or the pooled mix of the spells given)
     event: column coded 0 censored, 1 the event, 2 competing
     returns: DataFrame indexed by (by, t): fraction, se, at_risk
     """
@@ -62,7 +61,7 @@ def estimate(sp, by, grid, kind="aj", event="ended", reference=None):
         df["_event"] = df[event] == 1
         out = design.km("duration", "_event", grid, by=by, mask=mask, min_at_risk=1)
     else:
-        df["_std"] = df.band.astype(object).map(UNDER_30)
+        df["_std"] = std_band(df.agemarry, edges)
         if reference is None:
             counts = df[df._std.notna()].groupby("_std").weight.sum()
             reference = (counts / counts.sum()).to_dict()
@@ -99,6 +98,7 @@ def legal(df, sp, sex, n, rng):
     missing date is drawn, on each imputation, as the end of the marriage in
     practice plus a lag sampled from the observed lags (divorce date minus
     end date) of the same sex, and cut at the interview."""
+    u30 = {"kind": "under 30", "edges": UNDER_30_EDGES[sex]}
     month = sp[~sp.coarse].copy()
     dates = df[["caseid", "cycle", DIVORCE_DATE[sex]]].rename(
         columns={DIVORCE_DATE[sex]: "divorce_cm"})
@@ -126,26 +126,27 @@ def legal(df, sp, sex, n, rng):
 
     grid = [5, 10, 15]
 
-    def legal_estimate(kind):
+    def legal_estimate(**options):
         return over_imputations(
-            month, lambda im: estimate(with_divorce_dates(im), "decade", grid, kind=kind,
-                                       event="legal"), n, rng)
+            month, lambda im: estimate(with_divorce_dates(im), "decade", grid, event="legal",
+                                       **options), n, rng)
 
     out = pd.concat([
         cells(run(month, "decade", grid, 1, rng), "separation or divorce"),
-        cells(legal_estimate("aj"), "legal divorce"),
-        cells(run(month, "decade", grid, 1, rng, kind="under 30"), "sep/div, under 30"),
-        cells(legal_estimate("under 30"), "legal, under 30"),
+        cells(legal_estimate(), "legal divorce"),
+        cells(run(month, "decade", grid, 1, rng, **u30), "sep/div, under 30"),
+        cells(legal_estimate(**u30), "legal, under 30"),
     ], axis=1)
     show(f"{sex}: legal divorce against separation or divorce, cycles to 2013-2015, "
          "percent (se)", out)
 
 
 def birth(df, sp, sex, n, rng):
+    u30 = {"kind": "under 30", "edges": UNDER_30_EDGES[sex]}
     grid = [2, 5, 10, 15]
     out = pd.concat([
         cells(run(sp, "birth_decade", grid, n, rng), "all"),
-        cells(run(sp, "birth_decade", grid, n, rng, kind="under 30"), "under 30"),
+        cells(run(sp, "birth_decade", grid, n, rng, **u30), "under 30"),
     ], axis=1)
     show(f"{sex}: by decade of birth, percent (se)", out)
 
@@ -155,14 +156,15 @@ def pooling(df, sp, sex, n, rng):
     decade's marriages through a different range of ages at marriage (the
     age limit), so the comparison is standardized over the under-30 bands,
     with the pooled mix of the decades shown as reference for all."""
+    u30 = {"kind": "under 30", "edges": UNDER_30_EDGES[sex]}
     grid = [5, 10]
     sp = sp[sp.decade.between(1970, 2000)].copy()
-    std = sp.band.astype(object).map(UNDER_30)
+    std = std_band(sp.agemarry, u30["edges"])
     counts = sp.assign(std=std).dropna(subset=["std"]).groupby("std").weight.sum()
     ref = (counts / counts.sum()).to_dict()
     sp["decade_cycle"] = sp.decade.astype(int).astype(str) + " / " + sp.cycle.astype(str)
-    each = run(sp, "decade_cycle", grid, n, rng, kind="under 30", reference=ref)
-    pooled = run(sp, "decade", grid, n, rng, kind="under 30", reference=ref)
+    each = run(sp, "decade_cycle", grid, n, rng, **u30, reference=ref)
+    pooled = run(sp, "decade", grid, n, rng, **u30, reference=ref)
     table = cells(each, "estimate").reset_index()
     table[["decade", "cycle"]] = table.decade_cycle.str.split(" / ", expand=True)
     table["cycle"] = table.cycle.astype(int)
@@ -196,13 +198,32 @@ def pooling(df, sp, sex, n, rng):
          pd.DataFrame(rows).set_index(["decade", "t"]))
 
 
+def same_cycles(df, sp, sex, n, rng):
+    """The 2000s and 2010s marriages compared within the same cycles, since
+    the 2010s are followed to 10 years only in the 2022-2025 cycles.
+    Standardized under 30 with the pooled mix of all the spells, as in the
+    main estimates."""
+    u30 = {"kind": "under 30", "edges": UNDER_30_EDGES[sex]}
+    std = std_band(sp.agemarry, u30["edges"])
+    counts = sp.assign(std=std).dropna(subset=["std"]).groupby("std").weight.sum()
+    ref = (counts / counts.sum()).to_dict()
+    groups = {"2015-2019": [10, 11], "2022-2025": [12, 13], "all cycles": sorted(sp.cycle.unique())}
+    out = pd.concat([
+        cells(run(sp[sp.cycle.isin(cycles) & sp.decade.isin([2000, 2010])], "decade", [5, 10],
+                  n, rng, **u30, reference=ref), label)
+        for label, cycles in groups.items()], axis=1)
+    show(f"{sex}: 2000s against 2010s within the same cycles, standardized under 30, "
+         "percent (se)", out)
+
+
 def halves(df, sp, sex, n, rng):
+    u30 = {"kind": "under 30", "edges": UNDER_30_EDGES[sex]}
     grid = [2, 5, 10]
     sp = sp.copy()
     sp["half"] = (sp.mar_year // 5 * 5).astype(int)
     out = pd.concat([
         cells(run(sp, "half", grid, n, rng), "all"),
-        cells(run(sp, "half", grid, n, rng, kind="under 30"), "under 30"),
+        cells(run(sp, "half", grid, n, rng, **u30), "under 30"),
     ], axis=1)
     show(f"{sex}: by half-decade of marriage, percent (se)", out)
 
@@ -210,8 +231,9 @@ def halves(df, sp, sex, n, rng):
 def reference(df, sp, sex, n, rng):
     """The under-30 standardized estimate at 10 years with other reference
     mixes: each decade's own, the youngest and oldest decade's, and even."""
+    u30 = {"kind": "under 30", "edges": UNDER_30_EDGES[sex]}
     grid = [10]
-    std = sp.band.astype(object).map(UNDER_30)
+    std = std_band(sp.agemarry, u30["edges"])
     mix = sp.assign(std=std).dropna(subset=["std"]).groupby(["decade", "std"]).weight.sum()
     mix = (mix / mix.groupby(level=0).transform("sum")).unstack()
     decades = [d for d in mix.index if mix.loc[d].notna().all()]
@@ -219,13 +241,14 @@ def reference(df, sp, sex, n, rng):
     refs = {"pooled": None,
             f"{first}s mix": mix.loc[first].to_dict(),
             f"{last}s mix": mix.loc[last].to_dict(),
-            "even": {"<25": 0.5, "25-29": 0.5}}
+            "even": {b: 1 / mix.shape[1] for b in mix.columns}}
     out = pd.concat(
-        [cells(run(sp, "decade", grid, n, rng, kind="under 30", reference=r), name)
+        [cells(run(sp, "decade", grid, n, rng, **u30, reference=r), name)
          for name, r in refs.items()], axis=1)
+    youngest = std_band(pd.Series([0.0]), u30["edges"])[0]
     show(f"{sex}: under-30 standardized at 10 years, by reference mix, percent (se); "
-         f"share under 25: {first}s {mix.loc[first, '<25']:.2f}, "
-         f"{last}s {mix.loc[last, '<25']:.2f}", out)
+         f"share {youngest}: {first}s {mix.loc[first, youngest]:.2f}, "
+         f"{last}s {mix.loc[last, youngest]:.2f}", out)
 
 
 def comparison_2017(df, sp, sex, n, rng):
@@ -234,6 +257,7 @@ def comparison_2017(df, sp, sex, n, rng):
     to 2013-2015; decades of birth; legal divorce as the event, with the
     duration to the end of the marriage in practice (MAR1DISS), so a
     separation or widowhood was censored at its date; one minus Kaplan-Meier."""
+    u30 = {"kind": "under 30", "edges": UNDER_30_EDGES[sex]}
     grid = [5, 10, 15]
     cycles_2017 = range(6, 11) if sex == "female" else range(7, 10)
     sp = sp.copy()
@@ -250,13 +274,14 @@ def comparison_2017(df, sp, sex, n, rng):
          "percent (se)", pd.concat([cells(c, name) for name, c in steps], axis=1))
     steps = [
         ("4: by decade of marriage", run(sp, "decade", grid, n, rng)),
-        ("5: + standardized under 30", run(sp, "decade", grid, n, rng, kind="under 30")),
+        ("5: + standardized under 30", run(sp, "decade", grid, n, rng, **u30)),
     ]
     show(f"{sex}: then by decade of marriage, percent (se)",
          pd.concat([cells(c, name) for name, c in steps], axis=1))
 
 
-FUNCTIONS = {"legal": legal, "birth": birth, "pooling": pooling, "halves": halves,
+FUNCTIONS = {"legal": legal, "birth": birth, "pooling": pooling, "same cycles": same_cycles,
+             "halves": halves,
              "reference": reference, "2017": comparison_2017}
 
 
