@@ -29,9 +29,11 @@ Two things make it hard to compare marriages from different decades.
 
 First, people who marry young are more likely to divorce. Among women who married before 20 in the 1990s, 49% had separated or divorced within 10 years; among those who married at 25–29, it was 24%. And age at first marriage has gone up a lot: of women's first marriages in the 1970s, 48% were before age 20; in the 2010s, only 6%. So a decline in divorce could reflect later marriages rather than more durable marriages.
 
-Second, the NSFG interviews people only up to age 44 (49 since 2015). A marriage can be followed for 20 years only if it began by age 24 (29 in the rounds since 2015), so the longer the duration, the more the data are made up of people who married young. Without some care, the estimates at long durations are biased upward.
+Second, the NSFG interviews people only up to age 44 (49 since 2015). A marriage can be followed for 20 years only if it began by age 24 (29 in the rounds since 2015), so the longer the duration, the more the data are made up of people who married young. Without some care, the estimates at long durations are biased toward higher divorce rates.
 
-To deal with both, the following figures are standardized: they show what the percentages would be if every decade had the same mix of ages at marriage. The mix is over three age groups under 30: for women, under 22, 22–24, and 25–29; for men, under 24, 24–25, and 26–29. The groups are as narrow as the data allow, while keeping enough people in each to follow marriages from the 2010s for 10 years. Narrower groups give nearly the same results. Marriages at 30 and older are left out of this comparison because the survey's age limit means they can't be followed long enough. Each curve stops where the data run out.
+To deal with both, the following figures are standardized: they show what the percentages would be if every decade had the same mix of ages at marriage. The mix is over three age groups: for women, under 22, 22–24, and 25–29; for men, under 24, 24–25, and 26–29. The groups are as narrow as the data allow, while keeping enough people in each to follow marriages from the 2010s for 10 years. Narrower groups give nearly the same results.
+
+Marriages at 30 and older are left out of this comparison because the survey's age limit means they can't be followed long enough. Each curve stops where the data run out.
 
 ## Results
 
