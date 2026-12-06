@@ -13,7 +13,7 @@ kernelspec:
 
 # Separation and divorce after first marriage
 
-How many first marriages end in separation or divorce, by years since the wedding, and how has that changed for marriages made in each decade since the 1960s? This notebook shows the estimates made by `scripts/estimate_divorce.py` and plotted by `scripts/plot_divorce.py`; the design, and the diagnostics behind each choice, are in `planning/divorce_update.md` (Task 25). It replaces the 2017 analysis, kept unmaintained as `notebooks/archive/divorce.md`.
+How many first marriages end in separation or divorce, by years since the wedding, and how has that changed for marriages made in each decade since the 1960s? This notebook shows the estimates made by `scripts/estimate_divorce.py` and plotted by `scripts/plot_divorce.py`; the design, and the diagnostics behind each choice, are in `planning/divorce_update.md` (Task 25). The results are published in the [post](https://www.allendowney.com/blog/2026/12/05/recent-marriages-are-more-stable/), whose source is `jb/divorce_2026.md`. This notebook replaces the 2017 analysis, kept unmaintained as `notebooks/archive/divorce.md`.
 
 To regenerate: `make data`, then `python scripts/estimate_divorce.py` and `python scripts/plot_divorce.py`.
 
